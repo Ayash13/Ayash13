@@ -12,7 +12,8 @@ jobs:
   ping:
     if: >-
       contains(github.event.issue.labels.*.name, 'ping') ||
-      startsWith(github.event.issue.title, 'ping:')
+      startsWith(github.event.issue.title, 'ping:') ||
+      startsWith(github.event.issue.title, 'cmd:')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Append sanitized ping to guestbook and README
+      - name: Run terminal command and update terminal SVGs
         id: ping
         env:
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
@@ -29,16 +30,16 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: python3 scripts/handle_ping.py
 
-      - name: Commit guestbook update
+      - name: Commit terminal state and SVGs
         if: steps.ping.outputs.accepted == 'true'
         env:
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/guestbook.json README.md
+          git add data/terminal_state.json data/guestbook.json assets/terminal-dark.svg assets/terminal-light.svg README.md
           if ! git diff --cached --quiet; then
-            git commit -m "chore(guestbook): log ping from @$ISSUE_AUTHOR"
+            git commit -m "chore(terminal): run command from @$ISSUE_AUTHOR"
             git push
           fi
 
@@ -47,11 +48,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ACCEPTED: ${{ steps.ping.outputs.accepted }}
+          REPLY: ${{ steps.ping.outputs.reply }}
           REASON: ${{ steps.ping.outputs.reason }}
         run: |
           if [ "$ACCEPTED" = "true" ]; then
-            gh issue comment "$ISSUE_NUMBER" --body "Logged to \`/var/log/guestbook.log\` on the profile README. Thanks for stopping by!"
+            gh issue comment "$ISSUE_NUMBER" --body "$REPLY — terminal updated on profile README."
           else
-            gh issue comment "$ISSUE_NUMBER" --body "Skipped guestbook entry ($REASON). Please keep pings to a short single-line plain-text note without links."
+            gh issue comment "$ISSUE_NUMBER" --body "Skipped ($REASON). Try \`ping: <note>\`, \`cmd: rps rock|paper|scissors\`, or \`cmd: coffee\`."
           fi
           gh issue close "$ISSUE_NUMBER"

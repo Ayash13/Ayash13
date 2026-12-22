@@ -2,12 +2,13 @@ name: Update Profile Telemetry
 
 on:
   schedule:
-    - cron: "17 0 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - "scripts/generate.py"
+      - "data/terminal_state.json"
       - "data/guestbook.json"
       - ".github/workflows/update-telemetry.yml"
 

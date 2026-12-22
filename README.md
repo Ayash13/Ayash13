@@ -138,21 +138,43 @@ flowchart LR
 
 ---
 
-### Interactive Terminal Guestbook
+### Interactive Shell (`ayash13-sh`)
 
-Click a command below to open a pre-filled issue — a GitHub Action validates your note, appends it to `/var/log/guestbook.log`, updates this README, and closes the issue automatically.
+Click any command below to open a pre-filled issue — GitHub Actions executes it, updates the terminal screen & scoreboard, and closes the issue automatically.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/terminal-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./assets/terminal-light.svg" />
+  <img alt="Ayash13 Interactive Terminal" src="./assets/terminal-dark.svg" width="100%" />
+</picture>
+
+[`[ $ ping "<note>" ]`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml) &nbsp;·&nbsp; [`[ $ rps rock ]`](https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+rps+rock&body=Hit+Submit+new+issue+to+throw+rock+against+ayash13-bot.) &nbsp;·&nbsp; [`[ $ rps paper ]`](https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+rps+paper&body=Hit+Submit+new+issue+to+throw+paper+against+ayash13-bot.) &nbsp;·&nbsp; [`[ $ rps scissors ]`](https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+rps+scissors&body=Hit+Submit+new+issue+to+throw+scissors+against+ayash13-bot.) &nbsp;·&nbsp; [`[ $ coffee ]`](https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+coffee&body=Hit+Submit+new+issue+to+brew+a+cup+in+the+terminal.)
+
+<details>
+<summary><code>$ cat whoami.json</code> &amp; raw terminal log</summary>
+
+```json
+{
+  "handle": "Ayash13",
+  "timezone": "Asia/Jakarta (UTC+7)",
+  "default_policy": "fail-closed",
+  "main_stack": ["TypeScript", "Python", "JavaScript", "Go", "Dart"],
+  "pinned_focus": 6,
+  "hidden_iceberg": "52 private repos"
+}
+```
 
 <!-- GUESTBOOK:START -->
 ```text
-ayash13@github:~$ tail -n 6 /var/log/guestbook.log
-[2026-12-22] @ayash13: init: live telemetry & issue-driven terminal online.
+ayash13@github:~$ tail -n 5 /var/log/guestbook.log
+[2026-12-22] @ayash13 $ init --shell -> interactive terminal ready — try $ rps, $ coffee, or $ ping.
 ```
 <!-- GUESTBOOK:END -->
 
-[`[ $ ping ayash13 ]`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml) &nbsp;&nbsp; [`[ $ ask --topic=pinned-repos ]`](https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=ping%3A+question+about+pinned+repos&body=Ask+away+in+one+short+line+(no+links).)
+</details>
 
 ---
 
 <!-- UPDATED_AT:START -->
-<sub>Telemetry synced `2026-12-22 02:50 UTC` · Public + private aggregate counts (private names omitted)</sub>
+<sub>Telemetry synced `2026-12-22 02:59 UTC` · Public + private aggregate counts (private names omitted)</sub>
 <!-- UPDATED_AT:END -->

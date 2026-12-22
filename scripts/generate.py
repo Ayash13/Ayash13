@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = ROOT / "assets"
 README_PATH = ROOT / "README.md"
 GUESTBOOK_PATH = ROOT / "data" / "guestbook.json"
+TERMINAL_STATE_PATH = ROOT / "data" / "terminal_state.json"
 CACHE_PATH = ROOT / "data" / "telemetry_cache.json"
 
 GRAPHQL_PAGE1 = """
@@ -569,20 +570,119 @@ def render_pinned_index(data: dict) -> str:
     return "\n".join(rows)
 
 
-def render_guestbook() -> str:
+def load_terminal_state() -> dict:
+    if TERMINAL_STATE_PATH.exists():
+        return json.loads(TERMINAL_STATE_PATH.read_text(encoding="utf-8"))
     entries = []
     if GUESTBOOK_PATH.exists():
         entries = json.loads(GUESTBOOK_PATH.read_text(encoding="utf-8"))
+    return {
+        "stats": {
+            "pings": len(entries),
+            "coffees": 1,
+            "rps_visitor_wins": 0,
+            "rps_bot_wins": 0,
+            "rps_draws": 0,
+        },
+        "history": [
+            {
+                "user": e.get("user", "guest"),
+                "date": e.get("date", ""),
+                "cmd": "ping",
+                "output": e.get("message", ""),
+            }
+            for e in entries[-10:]
+        ],
+    }
+
+
+def build_terminal_svg(state: dict, theme_name: str) -> str:
+    t = THEMES[theme_name]
+    stats = state.get("stats", {})
+    w = stats.get("rps_visitor_wins", 0)
+    l = stats.get("rps_bot_wins", 0)
+    d = stats.get("rps_draws", 0)
+    coffees = stats.get("coffees", 0)
+    pings = stats.get("pings", 0)
+
+    history = state.get("history", [])[-4:]
+    rows_svg = []
+    y = 60
+    for item in history:
+        user = escape((item.get("user") or "guest")[:20])
+        date = escape((item.get("date") or "")[:10])
+        cmd = (item.get("cmd") or "ping").strip()
+        if len(cmd) > 48:
+            cmd = cmd[:45].rstrip() + "..."
+        out = (item.get("output") or "").strip()
+        if len(out) > 84:
+            out = out[:81].rstrip() + "..."
+
+        status = item.get("outcome", "")
+        out_color = t["text"]
+        if status == "win":
+            out_color = t["accent"]
+        elif status == "loss":
+            out_color = "#f85149" if theme_name == "dark" else "#cf222e"
+        elif status == "draw":
+            out_color = t["cyan"]
+
+        rows_svg.append(
+            f'<text x="24" y="{y}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="{t["dim"]}">'
+            f'[{date}] <tspan fill="{t["cyan"]}" font-weight="600">@{user}</tspan> <tspan fill="{t["accent"]}">$</tspan> <tspan fill="{t["text"]}">{escape(cmd)}</tspan></text>'
+            f'<text x="38" y="{y + 16}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="{out_color}">'
+            f'<tspan fill="{t["dim"]}">-&gt;</tspan> {escape(out)}</text>'
+        )
+        y += 38
+
+    prompt_y = 222
+    stats_line = f"rps {w}W-{l}L-{d}D  ·  coffees {coffees}  ·  pings {pings}"
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="246" viewBox="0 0 880 246" role="img" aria-label="Ayash13 Interactive Terminal">
+  <rect x="0.5" y="0.5" width="879" height="245" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  <path d="M 0.5 12.5 A 12 12 0 0 1 12.5 0.5 L 867.5 0.5 A 12 12 0 0 1 879.5 12.5 L 879.5 34.5 L 0.5 34.5 Z" fill="{t["card"]}" stroke="{t["border"]}"/>
+
+  <!-- Window controls -->
+  <circle cx="22" cy="17.5" r="4.5" fill="#ff5f56"/>
+  <circle cx="37" cy="17.5" r="4.5" fill="#ffbd2e"/>
+  <circle cx="52" cy="17.5" r="4.5" fill="#27c93f"/>
+  <text x="68" y="21.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="{t["muted"]}">ayash13-sh — zsh — UTC+7</text>
+  <text x="856" y="21.5" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(stats_line)}</text>
+
+  <!-- Command history -->
+  <g>{''.join(rows_svg)}</g>
+
+  <!-- Live prompt + blinking cursor -->
+  <line x1="24" y1="201" x2="856" y2="201" stroke="{t["border"]}" stroke-dasharray="2 3"/>
+  <text x="24" y="{prompt_y}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="{t["muted"]}">
+    <tspan fill="{t["accent"]}" font-weight="600">visitor@github</tspan><tspan>:~$</tspan>
+  </text>
+  <rect x="148" y="{prompt_y - 10}" width="7.5" height="13" rx="1.5" fill="{t["accent"]}">
+    <animate attributeName="opacity" values="1;0;1" dur="1.1s" repeatCount="indefinite"/>
+  </rect>
+  <text x="166" y="{prompt_y}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="{t["dim"]}">click a command below to run via GitHub Actions</text>
+</svg>
+'''
+
+
+def render_terminal_svgs(state: dict | None = None) -> None:
+    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    if state is None:
+        state = load_terminal_state()
+    for theme in ("dark", "light"):
+        (ASSETS_DIR / f"terminal-{theme}.svg").write_text(
+            build_terminal_svg(state, theme), encoding="utf-8"
+        )
+
+
+def render_guestbook() -> str:
+    state = load_terminal_state()
     lines = ["```text"]
-    lines.append("ayash13@github:~$ tail -n 6 /var/log/guestbook.log")
-    if not entries:
-        lines.append("[empty] no pings yet — click `$ ping ayash13` below to leave the first entry.")
-    else:
-        for e in entries[-6:]:
-            user = e.get("user", "guest")
-            msg = e.get("message", "")
-            date = e.get("date", "")
-            lines.append(f"[{date}] @{user}: {msg}")
+    lines.append("ayash13@github:~$ tail -n 5 /var/log/guestbook.log")
+    for item in state.get("history", [])[-5:]:
+        lines.append(
+            f"[{item.get('date', '')}] @{item.get('user', 'guest')} $ {item.get('cmd', 'ping')} -> {item.get('output', '')}"
+        )
     lines.append("```")
     return "\n".join(lines)
 
@@ -598,6 +698,7 @@ def main() -> None:
         (ASSETS_DIR / f"telemetry-{theme}.svg").write_text(
             build_telemetry_svg(data, theme), encoding="utf-8"
         )
+    render_terminal_svgs()
 
     if README_PATH.exists():
         readme = README_PATH.read_text(encoding="utf-8")

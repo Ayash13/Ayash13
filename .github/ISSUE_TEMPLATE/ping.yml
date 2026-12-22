@@ -1,18 +1,19 @@
-name: "$ ping ayash13"
-description: Leave a 1-line note on the profile README terminal guestbook.
+name: "$ ayash13-sh"
+description: Run a command on the profile README interactive terminal (ping, rps, or coffee).
 title: "ping: "
 labels: ["ping"]
 body:
   - type: markdown
     attributes:
       value: >
-        Submit this issue to append a single line to `ayash13@github:~$ tail /var/log/guestbook.log`.
-        Plain text only (max 110 chars, no links). A GitHub Action will log it and close this issue automatically.
+        Submit this issue to run a command in `ayash13-sh` on the profile README.
+        Supported commands: plain-text note (`ping`), `rps rock|paper|scissors`, or `coffee`.
+        Plain text only (no links). A GitHub Action executes it and closes this issue automatically.
   - type: input
     id: message
     attributes:
-      label: Message
-      description: Short note, hello, or topic you're building right now.
+      label: Command or Note
+      description: Leave a 1-line note, or type `rps rock`, `rps paper`, `rps scissors`, or `coffee`.
       placeholder: "hello from jakarta — checked out kestra-rbac-gateway"
     validations:
       required: true
