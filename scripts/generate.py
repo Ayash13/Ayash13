@@ -546,28 +546,107 @@ def replace_block(text: str, tag: str, replacement: str) -> str:
     return pattern.sub(rf"\1\n{replacement}\n\2", text, count=1)
 
 
-def render_pinned_index(data: dict) -> str:
-    rows = [
-        "| Pinned Repository | Stack | Last Push | Focus |",
-        "| :--- | :--- | :---: | :--- |",
-    ]
-    fallbacks = {
-        "kestra-rbac-gateway": "Fail-closed RBAC & scoped tokens across 217/217 Kestra OSS endpoints",
-        "notebook-lm-gateway": "Headless Playwright gateway, SQLite WAL & terminal UI for NotebookLM",
-        "belajar-go": "27-module hands-on Go fundamentals curriculum",
-        "Antivity": "Gamified walking PWA with Gemini AI photo mission validation",
-        "BISINDO-App-Flet-Side": "Indonesian Sign Language (BISINDO) desktop recognition app in Python/Flet",
-        "Postify": "Flutter AI image generation & scene transformation app",
-    }
-    for r in data.get("pinned_repos", []):
-        desc = r["desc"] or fallbacks.get(r["name"], "Pinned repository")
-        if len(desc) > 74:
-            desc = desc[:71].rstrip() + "..."
-        star_txt = f" ★{r['stars']}" if r["stars"] > 0 else ""
-        rows.append(
-            f"| [`{r['name']}`]({r['url']}){star_txt} | `{r['lang']}` | `{r['pushed']}` | {desc} |"
+PINNED_ORDER = [
+    "kestra-rbac-gateway",
+    "belajar-go",
+    "notebook-lm-gateway",
+    "Antivity",
+    "BISINDO-App-Flet-Side",
+    "Postify",
+]
+
+PINNED_META = {
+    "kestra-rbac-gateway": (
+        "Fail-closed RBAC & scoped tokens for 217/217 Kestra ops",
+        "JavaScript · Node.js · Docker",
+    ),
+    "belajar-go": (
+        "27-module hands-on Go curriculum from pointers to HTTP",
+        "Go · CLI · Stdlib",
+    ),
+    "notebook-lm-gateway": (
+        "Headless Playwright REST gateway & terminal UI",
+        "JavaScript · Playwright · SQLite",
+    ),
+    "Antivity": (
+        "Gamified walking PWA with Gemini AI validation",
+        "TypeScript · Next.js · Firebase",
+    ),
+    "BISINDO-App-Flet-Side": (
+        "Real-time Indonesian Sign Language desktop app",
+        "Python · Flet · ML",
+    ),
+    "Postify": (
+        "Flutter AI photo transformation & scene presets",
+        "Dart · Flutter · Firebase",
+    ),
+}
+
+
+def build_pinned_card_svg(repo: dict, theme_name: str) -> str:
+    t = THEMES[theme_name]
+    name = repo["name"]
+    lang = repo["lang"]
+    color = LANG_COLORS.get(lang, LANG_COLORS["Other"])
+    meta_summary, meta_tags = PINNED_META.get(
+        name,
+        (repo["desc"] or "Pinned repository", lang),
+    )
+    summary = meta_summary
+    if len(summary) > 56:
+        summary = summary[:53].rstrip() + "..."
+
+    stars = repo.get("stars", 0)
+    star_color = "#e3b341" if theme_name == "dark" else "#9a6700"
+    right_top = (
+        f'<tspan fill="{star_color}" font-weight="600">★ {stars}</tspan>'
+        f'<tspan fill="{t["dim"]}">  ↗</tspan>'
+        if stars > 0
+        else f'<tspan fill="{t["dim"]}">↗</tspan>'
+    )
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="434" height="110" viewBox="0 0 434 110" role="img" aria-label="{escape(name)}">
+  <rect x="0.5" y="0.5" width="433" height="109" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  <rect x="0.5" y="18" width="3" height="22" rx="1.5" fill="{color}"/>
+
+  <circle cx="22" cy="29" r="4.5" fill="{color}"/>
+  <text x="34" y="33.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="{t["text"]}">{escape(name)}</text>
+  <text x="412" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">{right_top}</text>
+
+  <text x="22" y="60" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="{t["muted"]}">{escape(summary)}</text>
+
+  <line x1="22" y1="77" x2="412" y2="77" stroke="{t["border"]}" stroke-opacity="0.7"/>
+  <text x="22" y="95" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(meta_tags)}</text>
+  <text x="412" y="95" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(repo["pushed"])}</text>
+</svg>
+'''
+
+
+def sort_pinned(repos: list[dict]) -> list[dict]:
+    order_map = {n: i for i, n in enumerate(PINNED_ORDER)}
+    return sorted(repos, key=lambda r: order_map.get(r["name"], 99))
+
+
+def render_pinned_cards(data: dict) -> str:
+    repos = sort_pinned(data.get("pinned_repos", []))
+    lines = ['<p align="center">']
+    for idx, r in enumerate(repos, start=1):
+        slug = re.sub(r"[^a-zA-Z0-9_-]", "-", r["name"]).lower()
+        dark_path = f"./assets/pin-{slug}-dark.svg"
+        light_path = f"./assets/pin-{slug}-light.svg"
+        card = (
+            f'  <a href="{r["url"]}">'
+            f'<picture>'
+            f'<source media="(prefers-color-scheme: dark)" srcset="{dark_path}" />'
+            f'<source media="(prefers-color-scheme: light)" srcset="{light_path}" />'
+            f'<img alt="{r["name"]}" src="{dark_path}" width="49%" />'
+            f"</picture></a>"
         )
-    return "\n".join(rows)
+        lines.append(card)
+        if idx % 2 == 0 and idx < len(repos):
+            lines.append("  <br />")
+    lines.append("</p>")
+    return "\n".join(lines)
 
 
 def load_terminal_state() -> dict:
@@ -690,6 +769,7 @@ def render_guestbook() -> str:
 def main() -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     data = fetch_telemetry()
+    pinned = sort_pinned(data.get("pinned_repos", []))
 
     for theme in ("dark", "light"):
         (ASSETS_DIR / f"banner-{theme}.svg").write_text(
@@ -698,16 +778,21 @@ def main() -> None:
         (ASSETS_DIR / f"telemetry-{theme}.svg").write_text(
             build_telemetry_svg(data, theme), encoding="utf-8"
         )
+        for r in pinned:
+            slug = re.sub(r"[^a-zA-Z0-9_-]", "-", r["name"]).lower()
+            (ASSETS_DIR / f"pin-{slug}-{theme}.svg").write_text(
+                build_pinned_card_svg(r, theme), encoding="utf-8"
+            )
     render_terminal_svgs()
 
     if README_PATH.exists():
         readme = README_PATH.read_text(encoding="utf-8")
-        readme = replace_block(readme, "PINNED_INDEX", render_pinned_index(data))
+        readme = replace_block(readme, "PINNED_CARDS", render_pinned_cards(data))
         readme = replace_block(readme, "GUESTBOOK", render_guestbook())
         readme = replace_block(
             readme,
             "UPDATED_AT",
-            f"<sub>Telemetry synced `{data['generated_at']}` · Public + private aggregate counts (private names omitted)</sub>",
+            f"<sub>Telemetry synced `{data['generated_at']}`</sub>",
         )
         README_PATH.write_text(readme, encoding="utf-8")
 
