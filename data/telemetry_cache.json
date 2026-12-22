@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22 02:32 UTC",
+  "generated_at": "2026-12-22 02:22 UTC",
   "login": "Ayash13",
   "name": "Muhammad Ayash Al-fatih",
   "bio": "Critical thinker",
@@ -7,12 +7,12 @@
   "location": "Indonesia",
   "since_year": "2021",
   "followers": 27,
-  "total_repos": 82,
-  "public_repos": 82,
-  "private_repos": 0,
+  "total_repos": 133,
+  "public_repos": 81,
+  "private_repos": 52,
   "total_stars": 11,
-  "total_contributions": 1178,
-  "public_contributions": 100,
+  "total_contributions": 1176,
+  "public_contributions": 98,
   "private_contributions": 1078,
   "active_days": 198,
   "total_days": 367,
@@ -70,7 +70,7 @@
     24,
     2,
     44,
-    7
+    5
   ],
   "weeks": [
     {
@@ -1748,24 +1748,32 @@
           "date": "2026-12-21"
         },
         {
-          "contributionCount": 4,
+          "contributionCount": 2,
           "date": "2026-12-22"
         }
       ]
     }
   ],
-  "active_repo_count": 14,
+  "active_repo_count": 51,
   "active_languages": [
     [
+      "TypeScript",
+      27
+    ],
+    [
       "Python",
-      5
+      7
     ],
     [
       "JavaScript",
-      3
+      4
     ],
     [
-      "TypeScript",
+      "PHP",
+      2
+    ],
+    [
+      "Go",
       2
     ],
     [
@@ -1773,7 +1781,15 @@
       2
     ],
     [
-      "Go",
+      "MQL5",
+      1
+    ],
+    [
+      "Nix",
+      1
+    ],
+    [
+      "Kotlin",
       1
     ]
   ],
