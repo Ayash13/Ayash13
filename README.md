@@ -4,7 +4,7 @@
   <img alt="Ayash13 — Muhammad Ayash Al-fatih" src="./assets/banner-dark.svg" width="100%" />
 </picture>
 
-Building backend gateways, full-stack TypeScript products, and applied AI tools from Indonesia (`UTC+7`). Most recent engineering happens in private repositories; the telemetry below reflects combined public + private numbers, while the showcase highlights my pinned builds.
+Software Engineer currently in the banking industry — building Go services, microservices, and backend systems from Indonesia (`UTC+7`). The telemetry below reflects combined public + private numbers, while the showcase highlights my pinned repositories.
 
 [`linkedin/ayash13`](https://www.linkedin.com/in/ayash13/) &nbsp;·&nbsp; [`pinned repositories`](https://github.com/Ayash13?tab=repositories) &nbsp;·&nbsp; [`$ ping ayash13`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml)
 
@@ -156,9 +156,11 @@ Click any command below to open a pre-filled issue — GitHub Actions executes i
 ```json
 {
   "handle": "Ayash13",
+  "role": "Software Engineer",
+  "industry": "Banking",
+  "focus": ["Go", "Microservices", "Backend Gateways"],
   "timezone": "Asia/Jakarta (UTC+7)",
   "default_policy": "fail-closed",
-  "main_stack": ["TypeScript", "Python", "JavaScript", "Go", "Dart"],
   "pinned_focus": 6,
   "hidden_iceberg": "52 private repos"
 }
@@ -176,5 +178,5 @@ ayash13@github:~$ tail -n 5 /var/log/guestbook.log
 ---
 
 <!-- UPDATED_AT:START -->
-<sub>Telemetry synced `2026-12-22 03:00 UTC` · Public + private aggregate counts (private names omitted)</sub>
+<sub>Telemetry synced `2026-12-22 03:48 UTC` · Public + private aggregate counts (private names omitted)</sub>
 <!-- UPDATED_AT:END -->

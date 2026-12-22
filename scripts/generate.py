@@ -351,7 +351,7 @@ def build_banner_svg(data: dict, theme_name: str) -> str:
     last_pt = pts[-1]
 
     name = escape(data["name"])
-    bio_line = "Critical thinker · Systems, Gateways, Full-Stack &amp; Quant"
+    bio_line = "Software Engineer (Banking) · Go, Microservices &amp; Backend Systems"
     meta_line = f'{escape(data["location"])} (UTC+7)  ·  {escape(data["company"])}  ·  since {data["since_year"]}'
     pill1 = f'{data["total_contributions"]:,} contributions / 12m'
     pill2 = f'{data["total_repos"]} repos ({data["public_repos"]} pub · {data["private_repos"]} priv)'
