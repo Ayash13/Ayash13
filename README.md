@@ -8,8 +8,6 @@
   <a href="https://www.linkedin.com/in/ayash13/"><code>linkedin/ayash13</code></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/Ayash13?tab=repositories"><code>repositories</code></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml"><code>$ ping ayash13</code></a>
 </p>
 
 ### Pinned
@@ -35,51 +33,16 @@
   <img alt="Ayash13 Stack and Activity Telemetry" src="./assets/telemetry-dark.svg" width="100%" />
 </picture>
 
-### Shell
+### Pulse &amp; Systems
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/terminal-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="./assets/terminal-light.svg" />
-  <img alt="Ayash13 Interactive Terminal" src="./assets/terminal-dark.svg" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/craft-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./assets/craft-light.svg" />
+  <img alt="Ayash13 Commit OHLC and Runtime Topology" src="./assets/craft-dark.svg" width="100%" />
 </picture>
 
 <p align="center">
-  <a href="https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml"><code>$ ping "&lt;note&gt;"</code></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+rps+rock&body=Submit+to+throw+rock."><code>$ rps rock</code></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+rps+paper&body=Submit+to+throw+paper."><code>paper</code></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+rps+scissors&body=Submit+to+throw+scissors."><code>scissors</code></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=cmd%3A+coffee&body=Submit+to+brew+a+cup."><code>$ coffee</code></a>
-</p>
-
-<details>
-<summary><code>$ cat whoami.json</code></summary>
-
-```json
-{
-  "handle": "Ayash13",
-  "role": "Software Engineer",
-  "industry": "Banking",
-  "focus": ["Go", "Microservices", "Backend Gateways"],
-  "timezone": "Asia/Jakarta (UTC+7)",
-  "repos": { "public": 82, "private": 52 }
-}
-```
-
-<!-- GUESTBOOK:START -->
-```text
-ayash13@github:~$ tail -n 5 /var/log/guestbook.log
-[2026-12-22] @ayash13 $ init --shell -> interactive terminal ready — try $ rps, $ coffee, or $ ping.
-```
-<!-- GUESTBOOK:END -->
-
-</details>
-
-<p align="center">
   <!-- UPDATED_AT:START -->
-<sub>Telemetry synced `2026-12-22 04:01 UTC`</sub>
+<sub>Telemetry synced `2026-12-22 04:10 UTC`</sub>
 <!-- UPDATED_AT:END -->
 </p>

@@ -8,8 +8,6 @@ on:
     branches: [main]
     paths:
       - "scripts/generate.py"
-      - "data/terminal_state.json"
-      - "data/guestbook.json"
       - ".github/workflows/update-telemetry.yml"
 
 permissions:

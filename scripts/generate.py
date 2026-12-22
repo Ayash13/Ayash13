@@ -21,8 +21,6 @@ OWNER = "Ayash13"
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = ROOT / "assets"
 README_PATH = ROOT / "README.md"
-GUESTBOOK_PATH = ROOT / "data" / "guestbook.json"
-TERMINAL_STATE_PATH = ROOT / "data" / "terminal_state.json"
 CACHE_PATH = ROOT / "data" / "telemetry_cache.json"
 
 GRAPHQL_PAGE1 = """
@@ -649,121 +647,146 @@ def render_pinned_cards(data: dict) -> str:
     return "\n".join(lines)
 
 
-def load_terminal_state() -> dict:
-    if TERMINAL_STATE_PATH.exists():
-        return json.loads(TERMINAL_STATE_PATH.read_text(encoding="utf-8"))
-    entries = []
-    if GUESTBOOK_PATH.exists():
-        entries = json.loads(GUESTBOOK_PATH.read_text(encoding="utf-8"))
-    return {
-        "stats": {
-            "pings": len(entries),
-            "coffees": 1,
-            "rps_visitor_wins": 0,
-            "rps_bot_wins": 0,
-            "rps_draws": 0,
-        },
-        "history": [
-            {
-                "user": e.get("user", "guest"),
-                "date": e.get("date", ""),
-                "cmd": "ping",
-                "output": e.get("message", ""),
-            }
-            for e in entries[-10:]
-        ],
-    }
-
-
-def build_terminal_svg(state: dict, theme_name: str) -> str:
+def build_craft_svg(data: dict, theme_name: str) -> str:
     t = THEMES[theme_name]
-    stats = state.get("stats", {})
-    w = stats.get("rps_visitor_wins", 0)
-    l = stats.get("rps_bot_wins", 0)
-    d = stats.get("rps_draws", 0)
-    coffees = stats.get("coffees", 0)
-    pings = stats.get("pings", 0)
+    bull = t["accent"]
+    bear = "#f85149" if theme_name == "dark" else "#cf222e"
 
-    history = state.get("history", [])[-4:]
-    rows_svg = []
-    y = 60
-    for item in history:
-        user = escape((item.get("user") or "guest")[:20])
-        date = escape((item.get("date") or "")[:10])
-        cmd = (item.get("cmd") or "ping").strip()
-        if len(cmd) > 48:
-            cmd = cmd[:45].rstrip() + "..."
-        out = (item.get("output") or "").strip()
-        if len(out) > 84:
-            out = out[:81].rstrip() + "..."
+    # Left card: 26W Commit OHLC Candlestick Chart derived from real 7-day weeks
+    weeks26 = data["weeks"][-26:]
+    candles = []
+    all_highs = []
+    means = []
+    for w in weeks26:
+        days = [d["contributionCount"] for d in w["contributionDays"]]
+        if not days:
+            days = [0]
+        hi = max(days)
+        lo = min(days)
+        mid = max(1, len(days) // 2)
+        op = sum(days[:mid]) / mid
+        cl = sum(days[mid:]) / max(1, len(days) - mid)
+        avg = sum(days) / len(days)
+        candles.append((op, hi, lo, cl, sum(days)))
+        all_highs.append(hi)
+        means.append(avg)
 
-        status = item.get("outcome", "")
-        out_color = t["text"]
-        if status == "win":
-            out_color = t["accent"]
-        elif status == "loss":
-            out_color = "#f85149" if theme_name == "dark" else "#cf222e"
-        elif status == "draw":
-            out_color = t["cyan"]
+    max_y = max(max(all_highs), 1)
+    cx0, cw = 26.0, 444.0
+    cy_top, cy_bot = 58.0, 192.0
+    span_y = cy_bot - cy_top
 
-        rows_svg.append(
-            f'<text x="24" y="{y}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="{t["dim"]}">'
-            f'[{date}] <tspan fill="{t["cyan"]}" font-weight="600">@{user}</tspan> <tspan fill="{t["accent"]}">$</tspan> <tspan fill="{t["text"]}">{escape(cmd)}</tspan></text>'
-            f'<text x="38" y="{y + 16}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="{out_color}">'
-            f'<tspan fill="{t["dim"]}">-&gt;</tspan> {escape(out)}</text>'
+    def y_pos(val: float) -> float:
+        return cy_bot - (val / max_y) * span_y
+
+    # Subtle horizontal reference grid
+    grid_lines = []
+    for frac in (0.0, 0.5, 1.0):
+        gy = cy_bot - frac * span_y
+        gval = round(frac * max_y)
+        grid_lines.append(
+            f'<line x1="24" y1="{gy:.1f}" x2="474" y2="{gy:.1f}" stroke="{t["border"]}" stroke-dasharray="2 3" stroke-opacity="0.7"/>'
+            f'<text x="500" y="{gy + 3:.1f}" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="{t["dim"]}">{gval}</text>'
         )
-        y += 38
 
-    prompt_y = 222
-    stats_line = f"rps {w}W-{l}L-{d}D  ·  coffees {coffees}  ·  pings {pings}"
+    step_x = cw / max(len(candles), 1)
+    body_w = max(7.0, step_x * 0.54)
+    candle_svg = []
+    for i, (op, hi, lo, cl, _) in enumerate(candles):
+        mx = cx0 + (i + 0.5) * step_x
+        y_hi = y_pos(hi)
+        y_lo = y_pos(lo)
+        y_op = y_pos(op)
+        y_cl = y_pos(cl)
+        is_bull = cl >= op
+        col = bull if is_bull else bear
+        top_b = min(y_op, y_cl)
+        bot_b = max(y_op, y_cl)
+        bh = max(2.2, bot_b - top_b)
+        candle_svg.append(
+            f'<line x1="{mx:.1f}" y1="{y_hi:.1f}" x2="{mx:.1f}" y2="{y_lo:.1f}" stroke="{col}" stroke-width="1.3" stroke-opacity="0.85"/>'
+            f'<rect x="{mx - body_w / 2:.1f}" y="{top_b:.1f}" width="{body_w:.1f}" height="{bh:.1f}" rx="1.5" fill="{col}"/>'
+        )
 
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="246" viewBox="0 0 880 246" role="img" aria-label="Ayash13 Interactive Terminal">
-  <rect x="0.5" y="0.5" width="879" height="245" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
-  <path d="M 0.5 12.5 A 12 12 0 0 1 12.5 0.5 L 867.5 0.5 A 12 12 0 0 1 879.5 12.5 L 879.5 34.5 L 0.5 34.5 Z" fill="{t["card"]}" stroke="{t["border"]}"/>
+    # MA(6) overlay of weekly daily-mean
+    ma_pts = []
+    for i in range(len(means)):
+        win = means[max(0, i - 5) : i + 1]
+        ma_val = sum(win) / len(win)
+        mx = cx0 + (i + 0.5) * step_x
+        ma_pts.append((mx, y_pos(ma_val)))
+    ma_d = " ".join(
+        f"{'M' if i == 0 else 'L'} {px:.1f} {py:.1f}" for i, (px, py) in enumerate(ma_pts)
+    )
 
-  <!-- Window controls -->
-  <circle cx="22" cy="17.5" r="4.5" fill="#ff5f56"/>
-  <circle cx="37" cy="17.5" r="4.5" fill="#ffbd2e"/>
-  <circle cx="52" cy="17.5" r="4.5" fill="#27c93f"/>
-  <text x="68" y="21.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="{t["muted"]}">ayash13-sh — zsh — UTC+7</text>
-  <text x="856" y="21.5" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(stats_line)}</text>
+    sum_26w = sum(c[4] for c in candles)
+    avg_day = round(sum_26w / max(sum(len(w["contributionDays"]) for w in weeks26), 1), 1)
+    peak_26w = max(all_highs)
 
-  <!-- Command history -->
-  <g>{''.join(rows_svg)}</g>
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="244" viewBox="0 0 880 244" role="img" aria-label="Ayash13 Commit OHLC and System Topology">
+  <!-- Left Card: 26W Commit OHLC -->
+  <rect x="0.5" y="0.5" width="523" height="243" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  <text x="24" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">COMMIT OHLC · 26W</text>
+  <text x="500" y="32" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["muted"]}">HIGH {peak_26w}/D · AVG {avg_day}/D</text>
 
-  <!-- Live prompt + blinking cursor -->
-  <line x1="24" y1="201" x2="856" y2="201" stroke="{t["border"]}" stroke-dasharray="2 3"/>
-  <text x="24" y="{prompt_y}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="{t["muted"]}">
-    <tspan fill="{t["accent"]}" font-weight="600">visitor@github</tspan><tspan>:~$</tspan>
-  </text>
-  <rect x="148" y="{prompt_y - 10}" width="7.5" height="13" rx="1.5" fill="{t["accent"]}">
-    <animate attributeName="opacity" values="1;0;1" dur="1.1s" repeatCount="indefinite"/>
-  </rect>
-  <text x="166" y="{prompt_y}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="{t["dim"]}">click a command below to run via GitHub Actions</text>
+  <g>{''.join(grid_lines)}</g>
+  <g>{''.join(candle_svg)}</g>
+  <path d="{ma_d}" fill="none" stroke="{t["cyan"]}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+  <circle cx="{ma_pts[-1][0]:.1f}" cy="{ma_pts[-1][1]:.1f}" r="2.8" fill="{t["cyan"]}"/>
+
+  <line x1="24" y1="208" x2="500" y2="208" stroke="{t["border"]}"/>
+  <text x="24" y="226" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">Early/late-week momentum · MA(6) line</text>
+  <text x="500" y="226" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["muted"]}">26w total: {sum_26w:,}</text>
+
+  <!-- Right Card: Animated Go Microservice Topology -->
+  <rect x="538.5" y="0.5" width="341" height="243" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  <text x="562" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">RUNTIME TOPOLOGY</text>
+  <text x="856" y="32" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["cyan"]}">GO · BANKING</text>
+
+  <!-- Bus paths -->
+  <path id="route-auth" d="M 709 88 L 709 101 L 628 101 L 628 164" fill="none" stroke="{t["border"]}" stroke-width="1.4"/>
+  <path id="route-core" d="M 709 88 L 709 101 L 790 101 L 790 164" fill="none" stroke="{t["border"]}" stroke-width="1.4"/>
+  <path id="route-cross" d="M 694 129 L 724 129" fill="none" stroke="{t["border"]}" stroke-width="1.4" stroke-dasharray="3 2"/>
+
+  <!-- Nodes -->
+  <rect x="639" y="56" width="140" height="32" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+  <circle cx="653" cy="72" r="3" fill="{t["accent"]}"/>
+  <text x="663" y="76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="{t["text"]}">API Gateway</text>
+
+  <rect x="562" y="113" width="132" height="32" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+  <circle cx="576" cy="129" r="3" fill="{t["cyan"]}"/>
+  <text x="586" y="133" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="{t["text"]}">Go Auth / RBAC</text>
+
+  <rect x="724" y="113" width="132" height="32" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+  <circle cx="738" cy="129" r="3" fill="{t["cyan"]}"/>
+  <text x="748" y="133" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="{t["text"]}">Core Ledger</text>
+
+  <rect x="562" y="164" width="132" height="30" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+  <text x="628" y="183" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["muted"]}">Event Bus</text>
+
+  <rect x="724" y="164" width="132" height="30" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+  <text x="790" y="183" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["muted"]}">Async Workers</text>
+
+  <!-- Animated request packets -->
+  <circle r="2.8" fill="{t["accent"]}">
+    <animateMotion dur="2.6s" repeatCount="indefinite">
+      <mpath href="#route-auth"/>
+    </animateMotion>
+  </circle>
+  <circle r="2.8" fill="{t["cyan"]}">
+    <animateMotion dur="3.0s" begin="0.9s" repeatCount="indefinite">
+      <mpath href="#route-core"/>
+    </animateMotion>
+  </circle>
+
+  <line x1="562" y1="208" x2="856" y2="208" stroke="{t["border"]}"/>
+  <text x="562" y="226" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">fail-closed · event-driven</text>
+  <circle cx="803" cy="222" r="2.8" fill="{t["accent"]}">
+    <animate attributeName="opacity" values="1;0.3;1" dur="2.2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="856" y="226" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["accent"]}">nominal</text>
 </svg>
 '''
-
-
-def render_terminal_svgs(state: dict | None = None) -> None:
-    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-    if state is None:
-        state = load_terminal_state()
-    for theme in ("dark", "light"):
-        (ASSETS_DIR / f"terminal-{theme}.svg").write_text(
-            build_terminal_svg(state, theme), encoding="utf-8"
-        )
-
-
-def render_guestbook() -> str:
-    state = load_terminal_state()
-    lines = ["```text"]
-    lines.append("ayash13@github:~$ tail -n 5 /var/log/guestbook.log")
-    for item in state.get("history", [])[-5:]:
-        lines.append(
-            f"[{item.get('date', '')}] @{item.get('user', 'guest')} $ {item.get('cmd', 'ping')} -> {item.get('output', '')}"
-        )
-    lines.append("```")
-    return "\n".join(lines)
 
 
 def main() -> None:
@@ -778,17 +801,18 @@ def main() -> None:
         (ASSETS_DIR / f"telemetry-{theme}.svg").write_text(
             build_telemetry_svg(data, theme), encoding="utf-8"
         )
+        (ASSETS_DIR / f"craft-{theme}.svg").write_text(
+            build_craft_svg(data, theme), encoding="utf-8"
+        )
         for r in pinned:
             slug = re.sub(r"[^a-zA-Z0-9_-]", "-", r["name"]).lower()
             (ASSETS_DIR / f"pin-{slug}-{theme}.svg").write_text(
                 build_pinned_card_svg(r, theme), encoding="utf-8"
             )
-    render_terminal_svgs()
 
     if README_PATH.exists():
         readme = README_PATH.read_text(encoding="utf-8")
         readme = replace_block(readme, "PINNED_CARDS", render_pinned_cards(data))
-        readme = replace_block(readme, "GUESTBOOK", render_guestbook())
         readme = replace_block(
             readme,
             "UPDATED_AT",
