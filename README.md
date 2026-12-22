@@ -4,13 +4,13 @@
   <img alt="Ayash13 — Muhammad Ayash Al-fatih" src="./assets/banner-dark.svg" width="100%" />
 </picture>
 
-Building backend gateways, full-stack TypeScript products, and systematic research tooling from Indonesia (`UTC+7`). Most recent work sits in private repositories; the systems below are the public slices worth reading.
+Building backend gateways, full-stack TypeScript products, and applied AI tools from Indonesia (`UTC+7`). Most recent engineering happens in private repositories; the telemetry below reflects combined public + private numbers, while the showcase highlights my pinned builds.
 
-[`linkedin/ayash13`](https://www.linkedin.com/in/ayash13/) &nbsp;·&nbsp; [`repositories (82 public)`](https://github.com/Ayash13?tab=repositories) &nbsp;·&nbsp; [`$ ping ayash13`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml)
+[`linkedin/ayash13`](https://www.linkedin.com/in/ayash13/) &nbsp;·&nbsp; [`pinned repositories`](https://github.com/Ayash13?tab=repositories) &nbsp;·&nbsp; [`$ ping ayash13`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml)
 
 ---
 
-### Telemetry
+### Telemetry (Public + Private Numbers)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/telemetry-dark.svg" />
@@ -20,22 +20,30 @@ Building backend gateways, full-stack TypeScript products, and systematic resear
 
 ---
 
-### Selected Public Systems
+### Pinned Repositories
 
-> Click any drawer to inspect architecture, design constraints, and stack details.
+<!-- PINNED_INDEX:START -->
+| Pinned Repository | Stack | Last Push | Focus |
+| :--- | :--- | :---: | :--- |
+| [`Postify`](https://github.com/Ayash13/Postify) | `Dart` | `2025-11-19` | Flutter AI image generation & scene transformation app |
+| [`belajar-go`](https://github.com/Ayash13/belajar-go) ★10 | `Go` | `2026-04-16` | 27-module hands-on Go fundamentals curriculum |
+| [`Antivity`](https://github.com/Ayash13/Antivity) | `TypeScript` | `2025-12-28` | Gamified walking PWA with Gemini AI photo mission validation |
+| [`BISINDO-App-Flet-Side`](https://github.com/Ayash13/BISINDO-App-Flet-Side) | `Python` | `2025-12-31` | Indonesian Sign Language (BISINDO) desktop recognition app in Python/Flet |
+| [`notebook-lm-gateway`](https://github.com/Ayash13/notebook-lm-gateway) | `JavaScript` | `2026-05-22` | Headless Playwright gateway, SQLite WAL & terminal UI for NotebookLM |
+| [`kestra-rbac-gateway`](https://github.com/Ayash13/kestra-rbac-gateway) ★1 | `JavaScript` | `2026-12-14` | Fail-closed RBAC, Groups, Namespace Isolation, Scoped API Tokens & Audi... |
+<!-- PINNED_INDEX:END -->
 
-#### 1. [`kestra-rbac-gateway`](https://github.com/Ayash13/kestra-rbac-gateway) &nbsp;`JavaScript` · `Node.js 22` · `Docker`
-Fail-closed RBAC, group management, namespace isolation, scoped API tokens, and audit logging sitting in front of Kestra OSS across **217/217 OpenAPI operations** without modifying Kestra source.
+> Expand any drawer below to inspect architecture, stack choices, and implementation notes.
 
 <details>
-<summary>Inspect architecture &amp; implementation</summary>
+<summary><strong>1. kestra-rbac-gateway</strong> — Fail-closed RBAC &amp; namespace isolation for Kestra OSS (217/217 API ops)</summary>
 
 ```text
 Client / CI Webhook
        │
        ▼  (Session / Scoped API Token)
 ┌─────────────────────────────────────────────────┐
-│ kestra-rbac-gateway                             │
+│ kestra-rbac-gateway (Node.js 22 + Tailwind v4)  │
 │  ├─ OpenAPI Operation Matcher (217/217 ops)     │
 │  ├─ Fail-Closed RBAC + Namespace Wildcards      │
 │  └─ Audit Logger                                │
@@ -45,107 +53,88 @@ Client / CI Webhook
   Kestra OSS (2.x)
 ```
 
-- **Why it exists:** Kestra OSS ships with flat Basic Auth only; multi-user RBAC and namespace isolation normally require Enterprise.
-- **UI & Ops:** Tailwind CSS v4 admin console + all-in-one Docker Compose or attach-to-existing modes.
+- **Problem solved:** Kestra OSS ships with flat Basic Auth only; multi-user RBAC, groups, and per-namespace permissions normally require Kestra Enterprise.
+- **Approach:** Sits in front of a network-isolated Kestra instance and enforces granular permissions across 100% of Kestra's REST API without modifying upstream source.
+- **Repo:** [`Ayash13/kestra-rbac-gateway`](https://github.com/Ayash13/kestra-rbac-gateway) (`JavaScript` · `Docker Compose`)
 
 </details>
 
-#### 2. [`perp-quant`](https://github.com/Ayash13/perp-quant) &nbsp;`Python`
-Single-operator trend-following research & paper-trading engine for 15 Gate.io USDT perpetuals, paired with a statistical edge gate built to reject backtest overfitting.
-
 <details>
-<summary>Inspect signal model &amp; design constraints</summary>
-
-- **Thesis:** Trend following on fat-tailed daily returns — cut losers fast, size by Wilder `ATR(14)`, and count every trial before claiming edge.
-- **Signal:** Shifted Donchian channel breakout (`55/20` steady, `20/10` aggressive) gated by a `200-EMA` regime filter so the short side doesn't bleed on bear-market bounces.
-- **Execution:** Supports idempotent daily-close simulation (`paper.py`) and intrabar touch entry + continuous stop checks (`live.py`).
-- **Real-world constraint:** Built around retail IDR 10M capital sizing where contract quanto granularity (`1 SOL`, `0.0001 BTC`, etc.) and real fees/funding are modeled honestly.
-
-</details>
-
-#### 3. [`notebook-lm-gateway`](https://github.com/Ayash13/notebook-lm-gateway) &nbsp;`JavaScript` · `Playwright` · `SQLite`
-Headless API gateway (`nlm::gateway`) exposing Google NotebookLM over a clean REST API, Swagger docs (`/api`), and a terminal-themed web UI (`/chat`).
-
-<details>
-<summary>Inspect gateway internals</summary>
+<summary><strong>2. notebook-lm-gateway</strong> — Headless Playwright API gateway &amp; terminal UI for NotebookLM</summary>
 
 ```text
-Express REST + /chat ──▶ Per-Device Session Pool (LRU) ──▶ Headless Playwright Pages
-                                │
-                                ▼
-                         SQLite (WAL mode)
+Express REST + /chat + /api (Swagger)
+       │
+       ▼  (nlm_uid cookie isolation)
+┌─────────────────────────────────────────────────┐
+│ Session Pool (LRU-evicted Playwright pages)     │
+│  ├─ Headless Chromium + Google session monitor  │
+│  └─ DOM citation stripper ──▶ SQLite (WAL mode) │
+└─────────────────────────────────────────────────┘
 ```
 
-- **Session Isolation:** Cookie-based `nlm_uid` separates per-device conversation state and persistent history.
-- **Clean DOM Extraction:** Strips inline NotebookLM citation noise to return clean text/markdown, with live cookie-expiry telemetry.
-
-</details>
-
-#### 4. [`belajar-go`](https://github.com/Ayash13/belajar-go) &nbsp;`Go` &nbsp;`★10`
-A 27-module hands-on Go curriculum written in Indonesian — moving systematically from fundamentals (`iota`, structs, pointers, value vs pointer receivers) into interfaces, dependency injection, error wrapping, SQL, and HTTP/JSON servers.
-
-<details>
-<summary>Browse curriculum highlights (modules 01–27)</summary>
-
-- **Core Mechanics:** Variables, constants/`iota`, error handling, structs, methods, pointers (`01`–`09`)
-- **Architecture:** Interfaces as contracts, dependency injection, package boundaries, separation of concerns, error wrapping (`10`–`16`)
-- **Backend Primitives:** Database integration, HTTP servers, handlers, JSON encoding/decoding (`17`–`20+`)
-- **Run any module directly:** `go run main.go <1-27>`
+- **Interfaces:** Exposes REST endpoints, Swagger docs (`/api`), and a terminal-themed web chat UI (`/chat`).
+- **Engineering details:** Pre-warmed Playwright page pooling with LRU eviction, per-device SQLite WAL persistence, and live cookie-expiry tracking.
+- **Repo:** [`Ayash13/notebook-lm-gateway`](https://github.com/Ayash13/notebook-lm-gateway) (`JavaScript` · `Playwright` · `SQLite`)
 
 </details>
 
 <details>
-<summary>More public builds — Applied AI, Mobile &amp; Deployment Tooling (5 repos)</summary>
+<summary><strong>3. belajar-go</strong> — 27-module hands-on Go curriculum in Indonesian (★10)</summary>
 
-| Project | Stack | What it does |
-| :--- | :--- | :--- |
-| [`Antivity`](https://github.com/Ayash13/Antivity) | `TypeScript` · `Next.js` · `Firebase` | Gamified walking PWA using Gemini AI to validate real-world photo missions |
-| [`BISINDO-App`](https://github.com/Ayash13/BISINDO-App-Flet-Side) | `Python` · `Flet` · `ML` | Indonesian Sign Language (BISINDO) recognition desktop client + [ML pipeline](https://github.com/Ayash13/BISINDO-App-ML-Side) |
-| [`Postify`](https://github.com/Ayash13/Postify) | `Dart` · `Flutter` | Mobile AI photo transformation app with scene presets and batch generation |
-| [`Jalin-Deploy`](https://github.com/Ayash13/Jalin-Deploy) | `Python` · `Docker` | Automated GitHub-polling deployment agent for backend/frontend containers |
-| [`Trashify`](https://github.com/Ayash13/Trashify) | `Dart` · `Flutter` | Gemastik competition mobile application |
+- **Scope:** Progressive modules from language mechanics (`iota`, error handling, structs, value vs pointer receivers, pointers) to architecture (interfaces as contracts, dependency injection, separation of concerns, error wrapping) and backend primitives (DB integration, HTTP servers, handlers, JSON).
+- **Runner:** Execute the entire suite or jump straight into any lesson with `go run main.go <1-27>`.
+- **Repo:** [`Ayash13/belajar-go`](https://github.com/Ayash13/belajar-go) (`Go`)
 
 </details>
 
----
+<details>
+<summary><strong>4. Antivity</strong> — Gamified walking PWA with Gemini AI mission validation</summary>
+
+- **Core loop:** Daily dynamic walking missions (e.g., find specific real-world objects) validated by `@google/generative-ai`, paired with badge unlocks, photo journals (`/journal`, `/profile/[uid]/photos`), and social profiles.
+- **Stack:** Next.js 14 App Router, React 19, TypeScript, Firebase, and Radix UI primitives packaged as an installable PWA.
+- **Repo:** [`Ayash13/Antivity`](https://github.com/Ayash13/Antivity) (`TypeScript` · `Next.js` · `Firebase`)
+
+</details>
 
 <details>
-<summary>Interactive Map — How the stack connects across domains</summary>
+<summary><strong>5. BISINDO-App-Flet-Side</strong> — Real-time Indonesian Sign Language desktop translator</summary>
+
+- **Architecture:** Modular Flet desktop UI (`components/sidebar.py`, `components/main_content.py`, `pages/`) wired to real-time gesture detection (`core/detection.py`, serialized `model.p`, `label_dict.json`) and PyInstaller bundling (`BisindoApp.spec`).
+- **Goal:** Accessible, offline-capable BISINDO sign-to-text translation built for the deaf and hard-of-hearing community.
+- **Repo:** [`Ayash13/BISINDO-App-Flet-Side`](https://github.com/Ayash13/BISINDO-App-Flet-Side) (`Python` · `Flet` · `ML`)
+
+</details>
+
+<details>
+<summary><strong>6. Postify</strong> — Flutter AI photo transformation app with scene presets &amp; batching</summary>
+
+- **Workflow:** Upload up to 3 photos at once from camera/gallery, blend predefined scenes (Beach, City, Mountain, Road Trip, Sunset, etc.) with custom prompts, generate up to 3 variations per photo, and save/share locally.
+- **Stack:** Flutter (`GetX`, `flutter_animate`), Firebase Auth, Cloud Firestore, Firebase Storage, and Cloud Functions.
+- **Repo:** [`Ayash13/Postify`](https://github.com/Ayash13/Postify) (`Dart` · `Flutter` · `Firebase`)
+
+</details>
+
+<details>
+<summary>Interactive Map — Pinned systems across domains</summary>
 
 ```mermaid
 flowchart LR
-  Core["Ayash13 · Engineering Focus"] --> GW["Gateways & Infra"]
-  Core --> FS["Full-Stack & Mobile"]
-  Core --> QR["Quant & Applied ML"]
+  Core["Ayash13 · Pinned Systems"] --> GW["Gateways & Tooling"]
+  Core --> APP["Web & Mobile Apps"]
+  Core --> LEARN["Systems & ML"]
 
   GW --> Kestra["kestra-rbac-gateway (Node.js / OpenAPI)"]
-  GW --> NLM["nlm::gateway (Playwright / SQLite WAL)"]
-  GW --> Deploy["Jalin-Deploy (Python / Docker)"]
+  GW --> NLM["notebook-lm-gateway (Playwright / SQLite)"]
 
-  FS --> TS["TypeScript / Next.js / ERP & Portals"]
-  FS --> Go["Go Services (belajar-go)"]
-  FS --> Mobile["Flutter / Kotlin (Postify, Trashify)"]
+  APP --> Antivity["Antivity (Next.js / Gemini / PWA)"]
+  APP --> Postify["Postify (Flutter / Firebase Functions)"]
 
-  QR --> Perp["perp-quant (Donchian / ATR / Edge Gate)"]
-  QR --> Bisindo["BISINDO Sign Recognition (Python / ML)"]
+  LEARN --> Go["belajar-go (27 Go Modules)"]
+  LEARN --> Bisindo["BISINDO-App-Flet-Side (Python / Flet)"]
 ```
 
 </details>
-
----
-
-### Recent Public Activity
-
-<!-- RECENT_PUBLIC:START -->
-| Repository | Stack | Last Push | Notes |
-| :--- | :--- | :---: | :--- |
-| [`perp-quant`](https://github.com/Ayash13/perp-quant) | `Python` | `2026-12-21` | Single-operator USDT-perp trend system with statistical edge gate |
-| [`kestra-rbac-gateway`](https://github.com/Ayash13/kestra-rbac-gateway) ★1 | `JavaScript` | `2026-12-14` | Fail-closed RBAC, Groups, Namespace Isolation, Scoped API Tokens & Audi... |
-| [`notebook-lm-gateway`](https://github.com/Ayash13/notebook-lm-gateway) | `JavaScript` | `2026-05-22` | Headless Playwright gateway, SQLite WAL & terminal UI for NotebookLM |
-| [`belajar-go`](https://github.com/Ayash13/belajar-go) ★10 | `Go` | `2026-04-16` | 27-module hands-on Go fundamentals curriculum |
-| [`BISINDO-App-ML-Side`](https://github.com/Ayash13/BISINDO-App-ML-Side) | `Jupyter Notebook` | `2025-12-31` | ML training pipeline for Indonesian Sign Language recognition |
-| [`BISINDO-App-Flet-Side`](https://github.com/Ayash13/BISINDO-App-Flet-Side) | `Python` | `2025-12-31` | Desktop sign-language translator built with Python & Flet |
-<!-- RECENT_PUBLIC:END -->
 
 ---
 
@@ -160,10 +149,10 @@ ayash13@github:~$ tail -n 6 /var/log/guestbook.log
 ```
 <!-- GUESTBOOK:END -->
 
-[`[ $ ping ayash13 ]`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml) &nbsp;&nbsp; [`[ $ ask --topic=architecture ]`](https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=ping%3A+question+about+architecture&body=Ask+away+in+one+short+line+(no+links).)
+[`[ $ ping ayash13 ]`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml) &nbsp;&nbsp; [`[ $ ask --topic=pinned-repos ]`](https://github.com/Ayash13/Ayash13/issues/new?labels=ping&title=ping%3A+question+about+pinned+repos&body=Ask+away+in+one+short+line+(no+links).)
 
 ---
 
 <!-- UPDATED_AT:START -->
-<sub>Telemetry synced `2026-12-22 02:38 UTC` · Built in-repo via GitHub Actions (no external card proxies)</sub>
+<sub>Telemetry synced `2026-12-22 02:49 UTC` · Public + private aggregate counts (private names omitted)</sub>
 <!-- UPDATED_AT:END -->

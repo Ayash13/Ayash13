@@ -50,6 +50,18 @@ query($login: String!) {
         }
       }
     }
+    pinnedItems(first: 6, types: REPOSITORY) {
+      nodes {
+        ... on Repository {
+          name
+          description
+          url
+          stargazerCount
+          pushedAt
+          primaryLanguage { name }
+        }
+      }
+    }
     repositories(first: 100, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {
       totalCount
       pageInfo { hasNextPage endCursor }
@@ -214,7 +226,7 @@ def fetch_telemetry() -> dict:
     priv_count = sum(1 for r in repos if r["isPrivate"])
     total_stars = sum(r["stargazerCount"] for r in repos)
 
-    recent_public = [
+    pinned_repos = [
         {
             "name": r["name"],
             "url": r["url"],
@@ -223,9 +235,9 @@ def fetch_telemetry() -> dict:
             "pushed": (r.get("pushedAt") or "")[:10],
             "desc": (r.get("description") or "").strip(),
         }
-        for r in pub_repos
-        if r["name"] != OWNER
-    ][:6]
+        for r in (user.get("pinnedItems") or {}).get("nodes", [])
+        if r and r.get("name")
+    ]
 
     data = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -250,7 +262,7 @@ def fetch_telemetry() -> dict:
         "weeks": weeks,
         "active_repo_count": len(active_repos),
         "active_languages": lang_counter.most_common(),
-        "recent_public": recent_public,
+        "pinned_repos": pinned_repos,
         "has_private_repo_scope": has_private_repo_scope,
         "has_private_contrib_scope": has_private_contrib_scope,
     }
@@ -381,13 +393,13 @@ def build_banner_svg(data: dict, theme_name: str) -> str:
     <rect x="{p2_x}" y="0" width="{p2_w}" height="28" rx="6" fill="{t["pill_bg"]}" stroke="{t["border"]}"/>
     <text x="{p2_x + 12}" y="18" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="{t["muted"]}">{pill2}</text>
   </g>
-  <text x="30" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">{pill3} / yr  ·  {data["public_contributions"]} public + {data["private_contributions"]:,} private</text>
+  <text x="30" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">{pill3} / yr  ·  {data["public_contributions"]} public + {data["private_contributions"]:,} private contributions</text>
 
   <!-- Divider -->
   <line x1="484" y1="22" x2="484" y2="194" stroke="{t["border"]}" stroke-dasharray="3 3"/>
 
   <!-- Right panel: 52w heatmap + 26w velocity -->
-  <text x="506" y="38" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="{t["muted"]}">52W CONTRIBUTION MATRIX</text>
+  <text x="506" y="38" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="{t["muted"]}">52W MATRIX (PUB + PRIV)</text>
   <text x="845" y="38" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">PEAK {peak}/DAY</text>
 
   <g>{''.join(heat_cells)}</g>
@@ -480,18 +492,18 @@ def build_telemetry_svg(data: dict, theme_name: str) -> str:
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="268" viewBox="0 0 880 268" role="img" aria-label="Ayash13 Stack and Activity Telemetry">
   <!-- Left Card: Active Stack -->
   <rect x="0.5" y="0.5" width="431" height="267" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
-  <text x="28" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">ACTIVE STACK · 2025–2026</text>
+  <text x="28" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">STACK (PUB + PRIV) · 2025–2026</text>
   <text x="404" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["muted"]}">{total_lang_repos} code repos</text>
 
   <g>{''.join(segments)}</g>
   <g>{''.join(lang_rows)}</g>
 
   <line x1="28" y1="234" x2="404" y2="234" stroke="{t["border"]}"/>
-  <text x="28" y="252" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">Primary code languages (markup/boilerplate excluded)</text>
+  <text x="28" y="252" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">Public + private repo totals (private names omitted)</text>
 
   <!-- Right Card: Output & Ledger -->
   <rect x="448.5" y="0.5" width="431" height="267" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
-  <text x="476" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">WEEKLY OUTPUT · 16W</text>
+  <text x="476" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">OUTPUT (PUB + PRIV) · 16W</text>
   <text x="852" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["muted"]}">peak {max16}/wk</text>
 
   <line x1="476" y1="138" x2="852" y2="138" stroke="{t["border"]}"/>
@@ -502,7 +514,7 @@ def build_telemetry_svg(data: dict, theme_name: str) -> str:
     <rect x="0" y="0" width="182" height="42" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
     <text x="12" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="{t["dim"]}">CONTRIBUTIONS (12M)</text>
     <text x="12" y="33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="{t["text"]}">{data["total_contributions"]:,}</text>
-    <text x="170" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["muted"]}">{data["private_contributions"]:,} priv</text>
+    <text x="170" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["muted"]}">{data["public_contributions"]}p / {data["private_contributions"]:,}pr</text>
 
     <rect x="194" y="0" width="182" height="42" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
     <text x="206" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="{t["dim"]}">OWNED REPOSITORIES</text>
@@ -533,24 +545,21 @@ def replace_block(text: str, tag: str, replacement: str) -> str:
     return pattern.sub(rf"\1\n{replacement}\n\2", text, count=1)
 
 
-def render_recent_public(data: dict) -> str:
+def render_pinned_index(data: dict) -> str:
     rows = [
-        "| Repository | Stack | Last Push | Notes |",
+        "| Pinned Repository | Stack | Last Push | Focus |",
         "| :--- | :--- | :---: | :--- |",
     ]
     fallbacks = {
-        "perp-quant": "Single-operator USDT-perp trend system with statistical edge gate",
         "kestra-rbac-gateway": "Fail-closed RBAC & scoped tokens across 217/217 Kestra OSS endpoints",
         "notebook-lm-gateway": "Headless Playwright gateway, SQLite WAL & terminal UI for NotebookLM",
         "belajar-go": "27-module hands-on Go fundamentals curriculum",
-        "BISINDO-App-ML-Side": "ML training pipeline for Indonesian Sign Language recognition",
-        "BISINDO-App-Flet-Side": "Desktop sign-language translator built with Python & Flet",
         "Antivity": "Gamified walking PWA with Gemini AI photo mission validation",
+        "BISINDO-App-Flet-Side": "Indonesian Sign Language (BISINDO) desktop recognition app in Python/Flet",
         "Postify": "Flutter AI image generation & scene transformation app",
-        "Jalin-Deploy": "Automated Python/Docker GitHub deployment agent",
     }
-    for r in data["recent_public"]:
-        desc = r["desc"] or fallbacks.get(r["name"], "Public repository")
+    for r in data.get("pinned_repos", []):
+        desc = r["desc"] or fallbacks.get(r["name"], "Pinned repository")
         if len(desc) > 74:
             desc = desc[:71].rstrip() + "..."
         star_txt = f" ★{r['stars']}" if r["stars"] > 0 else ""
@@ -592,12 +601,12 @@ def main() -> None:
 
     if README_PATH.exists():
         readme = README_PATH.read_text(encoding="utf-8")
-        readme = replace_block(readme, "RECENT_PUBLIC", render_recent_public(data))
+        readme = replace_block(readme, "PINNED_INDEX", render_pinned_index(data))
         readme = replace_block(readme, "GUESTBOOK", render_guestbook())
         readme = replace_block(
             readme,
             "UPDATED_AT",
-            f"<sub>Telemetry synced `{data['generated_at']}` · Built in-repo via GitHub Actions (no external card proxies)</sub>",
+            f"<sub>Telemetry synced `{data['generated_at']}` · Public + private aggregate counts (private names omitted)</sub>",
         )
         README_PATH.write_text(readme, encoding="utf-8")
 
