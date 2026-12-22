@@ -1,0 +1,18 @@
+name: "$ ping ayash13"
+description: Leave a 1-line note on the profile README terminal guestbook.
+title: "ping: "
+labels: ["ping"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Submit this issue to append a single line to `ayash13@github:~$ tail /var/log/guestbook.log`.
+        Plain text only (max 110 chars, no links). A GitHub Action will log it and close this issue automatically.
+  - type: input
+    id: message
+    attributes:
+      label: Message
+      description: Short note, hello, or topic you're building right now.
+      placeholder: "hello from jakarta — checked out kestra-rbac-gateway"
+    validations:
+      required: true

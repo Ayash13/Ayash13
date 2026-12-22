@@ -1,0 +1,57 @@
+name: Guestbook Ping
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  ping:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'ping') ||
+      startsWith(github.event.issue.title, 'ping:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Append sanitized ping to guestbook and README
+        id: ping
+        env:
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: python3 scripts/handle_ping.py
+
+      - name: Commit guestbook update
+        if: steps.ping.outputs.accepted == 'true'
+        env:
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/guestbook.json README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(guestbook): log ping from @$ISSUE_AUTHOR"
+            git push
+          fi
+
+      - name: Reply and close issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACCEPTED: ${{ steps.ping.outputs.accepted }}
+          REASON: ${{ steps.ping.outputs.reason }}
+        run: |
+          if [ "$ACCEPTED" = "true" ]; then
+            gh issue comment "$ISSUE_NUMBER" --body "Logged to \`/var/log/guestbook.log\` on the profile README. Thanks for stopping by!"
+          else
+            gh issue comment "$ISSUE_NUMBER" --body "Skipped guestbook entry ($REASON). Please keep pings to a short single-line plain-text note without links."
+          fi
+          gh issue close "$ISSUE_NUMBER"

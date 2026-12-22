@@ -1,0 +1,606 @@
+#!/usr/bin/env python3
+"""
+Generate theme-adaptive SVG telemetry cards and update dynamic sections in README.md.
+Uses only Python 3.12 standard library. Reads token from PROFILE_TOKEN / GITHUB_TOKEN,
+or falls back to the local `gh` CLI when run interactively.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import urllib.request
+from collections import Counter
+from datetime import datetime, timezone
+from html import escape
+from pathlib import Path
+
+OWNER = "Ayash13"
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS_DIR = ROOT / "assets"
+README_PATH = ROOT / "README.md"
+GUESTBOOK_PATH = ROOT / "data" / "guestbook.json"
+CACHE_PATH = ROOT / "data" / "telemetry_cache.json"
+
+GRAPHQL_PAGE1 = """
+query($login: String!) {
+  user(login: $login) {
+    login
+    name
+    bio
+    company
+    location
+    createdAt
+    followers { totalCount }
+    contributionsCollection {
+      totalCommitContributions
+      totalPullRequestContributions
+      totalIssueContributions
+      totalRepositoryContributions
+      restrictedContributionsCount
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays {
+            contributionCount
+            date
+          }
+        }
+      }
+    }
+    repositories(first: 100, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        name
+        description
+        url
+        isPrivate
+        stargazerCount
+        pushedAt
+        primaryLanguage { name color }
+      }
+    }
+  }
+}
+"""
+
+GRAPHQL_PAGE_NEXT = """
+query($login: String!, $cursor: String!) {
+  user(login: $login) {
+    repositories(first: 100, after: $cursor, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        name
+        description
+        url
+        isPrivate
+        stargazerCount
+        pushedAt
+        primaryLanguage { name color }
+      }
+    }
+  }
+}
+"""
+
+LANG_COLORS = {
+    "TypeScript": "#3178c6",
+    "Python": "#3572A5",
+    "JavaScript": "#eab308",
+    "Go": "#00ADD8",
+    "Dart": "#00B4AB",
+    "PHP": "#777BB4",
+    "Kotlin": "#A97BFF",
+    "C#": "#7355dd",
+    "Nix": "#5277C3",
+    "MQL5": "#f97316",
+    "Other": "#8b949e",
+}
+
+THEMES = {
+    "dark": {
+        "bg": "#0d1117",
+        "card": "#161b22",
+        "border": "#262c36",
+        "grid": "#21262d",
+        "text": "#f0f6fc",
+        "muted": "#8b949e",
+        "dim": "#6e7681",
+        "accent": "#3fb950",
+        "accent_soft": "#196c2e",
+        "accent_bg": "#0f291a",
+        "cyan": "#58a6ff",
+        "pill_bg": "#1c2128",
+        "track": "#21262d",
+        "heat": ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"],
+        "spark_fill_top": "#3fb950",
+        "spark_fill_opacity": "0.24",
+    },
+    "light": {
+        "bg": "#ffffff",
+        "card": "#f6f8fa",
+        "border": "#d0d7de",
+        "grid": "#eaeef2",
+        "text": "#1f2328",
+        "muted": "#59636e",
+        "dim": "#6e7781",
+        "accent": "#1a7f37",
+        "accent_soft": "#2da44e",
+        "accent_bg": "#dafbe1",
+        "cyan": "#0969da",
+        "pill_bg": "#eaeef2",
+        "track": "#e1e4e8",
+        "heat": ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"],
+        "spark_fill_top": "#1a7f37",
+        "spark_fill_opacity": "0.18",
+    },
+}
+
+
+def run_graphql(query: str, variables: dict) -> dict:
+    token = os.environ.get("PROFILE_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token:
+        payload = json.dumps({"query": query, "variables": variables}).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.github.com/graphql",
+            data=payload,
+            headers={
+                "Authorization": f"bearer {token}",
+                "Content-Type": "application/json",
+                "User-Agent": "Ayash13-profile-generator",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if "errors" in data:
+            raise RuntimeError(f"GraphQL error: {data['errors']}")
+        return data
+
+    cmd = ["gh", "api", "graphql", "-f", f"query={query}"]
+    for k, v in variables.items():
+        cmd.extend(["-f", f"{k}={v}"])
+    out = subprocess.check_output(cmd, text=True)
+    return json.loads(out)
+
+
+def fetch_telemetry() -> dict:
+    p1 = run_graphql(GRAPHQL_PAGE1, {"login": OWNER})
+    user = p1["data"]["user"]
+    repos = list(user["repositories"]["nodes"])
+    page_info = user["repositories"]["pageInfo"]
+    while page_info["hasNextPage"]:
+        nxt = run_graphql(
+            GRAPHQL_PAGE_NEXT,
+            {"login": OWNER, "cursor": page_info["endCursor"]},
+        )
+        rblock = nxt["data"]["user"]["repositories"]
+        repos.extend(rblock["nodes"])
+        page_info = rblock["pageInfo"]
+
+    cal = user["contributionsCollection"]["contributionCalendar"]
+    total_contribs = cal["totalContributions"]
+    restricted = user["contributionsCollection"]["restrictedContributionsCount"]
+    public_contribs = max(0, total_contribs - restricted)
+
+    # Note: default Actions GITHUB_TOKEN cannot read private repos or restricted counts.
+    # If restricted == 0 and total_contribs is significantly lower than cached, preserve
+    # aggregate counts if token lacks private scope, or update cleanly when PROFILE_TOKEN is set.
+    has_private_scope = any(r["isPrivate"] for r in repos) or restricted > 0
+
+    weeks = cal["weeks"]
+    days = [d for w in weeks for d in w["contributionDays"]]
+    active_days = sum(1 for d in days if d["contributionCount"] > 0)
+    peak_day = max((d["contributionCount"] for d in days), default=0)
+    weekly_counts = [sum(d["contributionCount"] for d in w["contributionDays"]) for w in weeks]
+
+    # Active 2025-2026 primary languages (excluding markup/boilerplate-only tags)
+    cutoff = "2025-01-01"
+    active_repos = [r for r in repos if (r.get("pushedAt") or "") >= cutoff]
+    if not active_repos:
+        active_repos = repos
+
+    lang_counter: Counter[str] = Counter()
+    for r in active_repos:
+        lang = (r.get("primaryLanguage") or {}).get("name")
+        if not lang or lang in {"HTML", "CSS", "Makefile"}:
+            continue
+        if lang == "Jupyter Notebook":
+            lang = "Python"
+        lang_counter[lang] += 1
+
+    pub_repos = [r for r in repos if not r["isPrivate"]]
+    priv_count = sum(1 for r in repos if r["isPrivate"])
+    total_stars = sum(r["stargazerCount"] for r in repos)
+
+    recent_public = [
+        {
+            "name": r["name"],
+            "url": r["url"],
+            "lang": (r.get("primaryLanguage") or {}).get("name") or "Other",
+            "stars": r["stargazerCount"],
+            "pushed": (r.get("pushedAt") or "")[:10],
+            "desc": (r.get("description") or "").strip(),
+        }
+        for r in pub_repos
+        if r["name"] != OWNER
+    ][:6]
+
+    data = {
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "login": user["login"],
+        "name": user["name"] or user["login"],
+        "bio": user["bio"] or "",
+        "company": user["company"] or "",
+        "location": user["location"] or "Indonesia",
+        "since_year": (user["createdAt"] or "2021")[:4],
+        "followers": user["followers"]["totalCount"],
+        "total_repos": len(repos),
+        "public_repos": len(pub_repos),
+        "private_repos": priv_count,
+        "total_stars": total_stars,
+        "total_contributions": total_contribs,
+        "public_contributions": public_contribs,
+        "private_contributions": restricted,
+        "active_days": active_days,
+        "total_days": len(days),
+        "peak_day": peak_day,
+        "weekly_counts": weekly_counts,
+        "weeks": weeks,
+        "active_repo_count": len(active_repos),
+        "active_languages": lang_counter.most_common(),
+        "recent_public": recent_public,
+        "has_private_scope": has_private_scope,
+    }
+
+    if not has_private_scope and CACHE_PATH.exists():
+        cached = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        # Keep private aggregate figures from last full-scope run while refreshing public fields
+        for k in (
+            "total_repos",
+            "private_repos",
+            "total_contributions",
+            "private_contributions",
+            "active_days",
+            "peak_day",
+            "weekly_counts",
+            "weeks",
+            "active_repo_count",
+            "active_languages",
+        ):
+            if k in cached:
+                data[k] = cached[k]
+    elif has_private_scope:
+        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+    return data
+
+
+def heat_level(count: int, peak: int) -> int:
+    if count <= 0:
+        return 0
+    if peak <= 4:
+        return min(4, count)
+    ratio = count / max(peak, 1)
+    if count <= 2:
+        return 1
+    if ratio < 0.25:
+        return 2
+    if ratio < 0.55:
+        return 3
+    return 4
+
+
+def build_banner_svg(data: dict, theme_name: str) -> str:
+    t = THEMES[theme_name]
+    weeks = data["weeks"][-53:]
+    peak = data["peak_day"] or 1
+
+    # Heatmap cells inside x=506..845 (53 cols * 6.4 = 339.2px), y=52..97
+    heat_cells = []
+    cell = 4.8
+    step = 6.4
+    hx0, hy0 = 506, 54
+    for wi, week in enumerate(weeks):
+        for di, day in enumerate(week["contributionDays"]):
+            lvl = heat_level(day["contributionCount"], peak)
+            cx = hx0 + wi * step
+            cy = hy0 + di * step
+            heat_cells.append(
+                f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{cell}" height="{cell}" '
+                f'rx="1.2" fill="{t["heat"][lvl]}"/>'
+            )
+
+    # 26-week sparkline inside x=506..844, y=126..178
+    spark_vals = data["weekly_counts"][-26:]
+    max_w = max(spark_vals) if spark_vals else 1
+    max_w = max(max_w, 1)
+    sx0, sx1 = 506.0, 843.0
+    sy_top, sy_bot = 128.0, 176.0
+    pts = []
+    n = len(spark_vals)
+    for i, val in enumerate(spark_vals):
+        px = sx0 + (i / max(n - 1, 1)) * (sx1 - sx0)
+        py = sy_bot - (val / max_w) * (sy_bot - sy_top)
+        pts.append((px, py, val))
+
+    line_d = " ".join(
+        f"{'M' if i == 0 else 'L'} {px:.1f} {py:.1f}" for i, (px, py, _) in enumerate(pts)
+    )
+    area_d = f"{line_d} L {pts[-1][0]:.1f} {sy_bot:.1f} L {pts[0][0]:.1f} {sy_bot:.1f} Z"
+    peak_pt = max(pts, key=lambda p: p[2])
+    last_pt = pts[-1]
+
+    name = escape(data["name"])
+    bio_line = "Critical thinker · Systems, Gateways, Full-Stack &amp; Quant"
+    meta_line = f'{escape(data["location"])} (UTC+7)  ·  {escape(data["company"])}  ·  since {data["since_year"]}'
+    pill1 = f'{data["total_contributions"]:,} contributions / 12m'
+    pill2 = f'{data["total_repos"]} repos ({data["public_repos"]} pub · {data["private_repos"]} priv)'
+    pill3 = f'{data["active_days"]} active days'
+    p1_w = max(180, round(len(pill1) * 6.7 + 36))
+    p2_w = max(190, round(len(pill2) * 6.7 + 24))
+    p2_x = p1_w + 10
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="216" viewBox="0 0 880 216" role="img" aria-label="Ayash13 Engineering Profile Header">
+  <defs>
+    <linearGradient id="sparkGrad-{theme_name}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{t["spark_fill_top"]}" stop-opacity="{t["spark_fill_opacity"]}"/>
+      <stop offset="100%" stop-color="{t["spark_fill_top"]}" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="dots-{theme_name}" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.8" fill="{t["grid"]}"/>
+    </pattern>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="879" height="215" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  <rect x="1" y="1" width="878" height="214" rx="12" fill="url(#dots-{theme_name})" opacity="0.65"/>
+
+  <!-- Left panel -->
+  <text x="30" y="38" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="{t["muted"]}">
+    <tspan fill="{t["accent"]}" font-weight="600">ayash13@github</tspan><tspan>:~$</tspan><tspan fill="{t["text"]}"> whoami --telemetry</tspan>
+  </text>
+
+  <text x="30" y="76" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="700" letter-spacing="-0.4" fill="{t["text"]}">{name}</text>
+  <text x="30" y="102" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="{t["muted"]}">{bio_line}</text>
+  <text x="30" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="{t["dim"]}">{meta_line}</text>
+
+  <!-- Status pills -->
+  <g transform="translate(30, 148)">
+    <rect x="0" y="0" width="{p1_w}" height="28" rx="6" fill="{t["accent_bg"]}" stroke="{t["accent_soft"]}" stroke-opacity="0.45"/>
+    <circle cx="14" cy="14" r="3.5" fill="{t["accent"]}">
+      <animate attributeName="opacity" values="1;0.35;1" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <text x="25" y="18" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="{t["text"]}">{pill1}</text>
+
+    <rect x="{p2_x}" y="0" width="{p2_w}" height="28" rx="6" fill="{t["pill_bg"]}" stroke="{t["border"]}"/>
+    <text x="{p2_x + 12}" y="18" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="{t["muted"]}">{pill2}</text>
+  </g>
+  <text x="30" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">{pill3} / yr  ·  {data["public_contributions"]} public + {data["private_contributions"]:,} private</text>
+
+  <!-- Divider -->
+  <line x1="484" y1="22" x2="484" y2="194" stroke="{t["border"]}" stroke-dasharray="3 3"/>
+
+  <!-- Right panel: 52w heatmap + 26w velocity -->
+  <text x="506" y="38" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="{t["muted"]}">52W CONTRIBUTION MATRIX</text>
+  <text x="845" y="38" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">PEAK {peak}/DAY</text>
+
+  <g>{''.join(heat_cells)}</g>
+
+  <text x="506" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.5" fill="{t["dim"]}">26W VELOCITY</text>
+  <text x="845" y="118" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">MAX {max_w}/WK</text>
+
+  <line x1="506" y1="176" x2="844" y2="176" stroke="{t["border"]}"/>
+  <path d="{area_d}" fill="url(#sparkGrad-{theme_name})"/>
+  <path d="{line_d}" fill="none" stroke="{t["accent"]}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="{peak_pt[0]:.1f}" cy="{peak_pt[1]:.1f}" r="2.8" fill="{t["bg"]}" stroke="{t["cyan"]}" stroke-width="1.6"/>
+  <circle cx="{last_pt[0]:.1f}" cy="{last_pt[1]:.1f}" r="2.8" fill="{t["accent"]}"/>
+
+  <text x="506" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">updated {escape(data["generated_at"][:10])}</text>
+  <text x="845" y="196" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">last week: {last_pt[2]}</text>
+</svg>
+'''
+
+
+def build_telemetry_svg(data: dict, theme_name: str) -> str:
+    t = THEMES[theme_name]
+
+    # Top 5 languages + Other across active 2025-2026 code repos
+    raw_langs = data["active_languages"]
+    total_lang_repos = sum(c for _, c in raw_langs) or 1
+    top_langs = raw_langs[:5]
+    other_count = sum(c for _, c in raw_langs[5:])
+    if other_count > 0:
+        top_langs.append(("Other", other_count))
+
+    # Stacked horizontal bar at x=28, y=58, w=376, h=10
+    bar_x, bar_y, bar_w, bar_h = 28, 58, 376, 10
+    segments = []
+    cur_x = float(bar_x)
+    for idx, (lang, cnt) in enumerate(top_langs):
+        w = (cnt / total_lang_repos) * bar_w
+        if idx == len(top_langs) - 1:
+            w = (bar_x + bar_w) - cur_x
+        color = LANG_COLORS.get(lang, LANG_COLORS["Other"])
+        segments.append(
+            f'<rect x="{cur_x:.1f}" y="{bar_y}" width="{max(w - 1.5, 2):.1f}" height="{bar_h}" rx="2" fill="{color}"/>'
+        )
+        cur_x += w
+
+    # Language rows
+    lang_rows = []
+    row_y0 = 88
+    for idx, (lang, cnt) in enumerate(top_langs):
+        ry = row_y0 + idx * 25
+        pct = round((cnt / total_lang_repos) * 100)
+        color = LANG_COLORS.get(lang, LANG_COLORS["Other"])
+        track_w = 118
+        fill_w = max(4, round((cnt / total_lang_repos) * track_w))
+        lang_rows.append(
+            f'<circle cx="33" cy="{ry}" r="4" fill="{color}"/>'
+            f'<text x="45" y="{ry + 4}" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="{t["text"]}">{escape(lang)}</text>'
+            f'<rect x="164" y="{ry - 3}" width="{track_w}" height="6" rx="3" fill="{t["track"]}"/>'
+            f'<rect x="164" y="{ry - 3}" width="{fill_w}" height="6" rx="3" fill="{color}"/>'
+            f'<text x="404" y="{ry + 4}" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="{t["muted"]}">{cnt:2d} repos ({pct:2d}%)</text>'
+        )
+
+    # Right panel: 16-week bar chart
+    w16 = data["weekly_counts"][-16:]
+    max16 = max(w16) if w16 else 1
+    max16 = max(max16, 1)
+    chart_x0 = 476
+    chart_y_bot = 138
+    chart_h = 72
+    bw = 16
+    bgap = 8
+    bars = []
+    for i, val in enumerate(w16):
+        bx = chart_x0 + i * (bw + bgap)
+        bh = max(3, round((val / max16) * chart_h)) if val > 0 else 2
+        by = chart_y_bot - bh
+        is_recent = i >= len(w16) - 2
+        is_max = val == max16
+        fill = t["cyan"] if is_max else (t["accent"] if is_recent else t["accent_soft"])
+        opacity = "1" if (is_recent or is_max or val > 0) else "0.35"
+        bars.append(
+            f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="3" fill="{fill}" fill-opacity="{opacity}"/>'
+        )
+        if is_max:
+            bars.append(
+                f'<text x="{bx + bw / 2:.1f}" y="{by - 5}" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="{t["cyan"]}">{val}</text>'
+            )
+
+    cadence_pct = round((data["active_days"] / max(data["total_days"], 1)) * 100)
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="268" viewBox="0 0 880 268" role="img" aria-label="Ayash13 Stack and Activity Telemetry">
+  <!-- Left Card: Active Stack -->
+  <rect x="0.5" y="0.5" width="431" height="267" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  <text x="28" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">ACTIVE STACK · 2025–2026</text>
+  <text x="404" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["muted"]}">{total_lang_repos} code repos</text>
+
+  <g>{''.join(segments)}</g>
+  <g>{''.join(lang_rows)}</g>
+
+  <line x1="28" y1="234" x2="404" y2="234" stroke="{t["border"]}"/>
+  <text x="28" y="252" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["dim"]}">Primary code languages (markup/boilerplate excluded)</text>
+
+  <!-- Right Card: Output & Ledger -->
+  <rect x="448.5" y="0.5" width="431" height="267" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  <text x="476" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6" fill="{t["text"]}">WEEKLY OUTPUT · 16W</text>
+  <text x="852" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["muted"]}">peak {max16}/wk</text>
+
+  <line x1="476" y1="138" x2="852" y2="138" stroke="{t["border"]}"/>
+  <g>{''.join(bars)}</g>
+
+  <!-- 2x2 Ledger -->
+  <g transform="translate(476, 156)">
+    <rect x="0" y="0" width="182" height="42" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+    <text x="12" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="{t["dim"]}">CONTRIBUTIONS (12M)</text>
+    <text x="12" y="33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="{t["text"]}">{data["total_contributions"]:,}</text>
+    <text x="170" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["muted"]}">{data["private_contributions"]:,} priv</text>
+
+    <rect x="194" y="0" width="182" height="42" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+    <text x="206" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="{t["dim"]}">OWNED REPOSITORIES</text>
+    <text x="206" y="33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="{t["text"]}">{data["total_repos"]}</text>
+    <text x="364" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["muted"]}">{data["public_repos"]}p / {data["private_repos"]}pr</text>
+
+    <rect x="0" y="50" width="182" height="42" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+    <text x="12" y="66" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="{t["dim"]}">ACTIVE CADENCE</text>
+    <text x="12" y="83" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="{t["text"]}">{data["active_days"]} days</text>
+    <text x="170" y="83" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["accent"]}">{cadence_pct}% of yr</text>
+
+    <rect x="194" y="50" width="182" height="42" rx="7" fill="{t["card"]}" stroke="{t["border"]}"/>
+    <text x="206" y="66" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="{t["dim"]}">SIGNAL</text>
+    <text x="206" y="83" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="{t["text"]}">{data["followers"]} followers</text>
+    <text x="364" y="83" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="{t["muted"]}">{data["total_stars"]} stars</text>
+  </g>
+</svg>
+'''
+
+
+def replace_block(text: str, tag: str, replacement: str) -> str:
+    pattern = re.compile(
+        rf"(<!-- {tag}:START -->).*?(<!-- {tag}:END -->)",
+        re.DOTALL,
+    )
+    if not pattern.search(text):
+        return text
+    return pattern.sub(rf"\1\n{replacement}\n\2", text, count=1)
+
+
+def render_recent_public(data: dict) -> str:
+    rows = [
+        "| Repository | Stack | Last Push | Notes |",
+        "| :--- | :--- | :---: | :--- |",
+    ]
+    fallbacks = {
+        "perp-quant": "Single-operator USDT-perp trend system with statistical edge gate",
+        "kestra-rbac-gateway": "Fail-closed RBAC & scoped tokens across 217/217 Kestra OSS endpoints",
+        "notebook-lm-gateway": "Headless Playwright gateway, SQLite WAL & terminal UI for NotebookLM",
+        "belajar-go": "27-module hands-on Go fundamentals curriculum",
+        "BISINDO-App-ML-Side": "ML training pipeline for Indonesian Sign Language recognition",
+        "BISINDO-App-Flet-Side": "Desktop sign-language translator built with Python & Flet",
+        "Antivity": "Gamified walking PWA with Gemini AI photo mission validation",
+        "Postify": "Flutter AI image generation & scene transformation app",
+        "Jalin-Deploy": "Automated Python/Docker GitHub deployment agent",
+    }
+    for r in data["recent_public"]:
+        desc = r["desc"] or fallbacks.get(r["name"], "Public repository")
+        if len(desc) > 74:
+            desc = desc[:71].rstrip() + "..."
+        star_txt = f" ★{r['stars']}" if r["stars"] > 0 else ""
+        rows.append(
+            f"| [`{r['name']}`]({r['url']}){star_txt} | `{r['lang']}` | `{r['pushed']}` | {desc} |"
+        )
+    return "\n".join(rows)
+
+
+def render_guestbook() -> str:
+    entries = []
+    if GUESTBOOK_PATH.exists():
+        entries = json.loads(GUESTBOOK_PATH.read_text(encoding="utf-8"))
+    lines = ["```text"]
+    lines.append("ayash13@github:~$ tail -n 6 /var/log/guestbook.log")
+    if not entries:
+        lines.append("[empty] no pings yet — click `$ ping ayash13` below to leave the first entry.")
+    else:
+        for e in entries[-6:]:
+            user = e.get("user", "guest")
+            msg = e.get("message", "")
+            date = e.get("date", "")
+            lines.append(f"[{date}] @{user}: {msg}")
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    data = fetch_telemetry()
+
+    for theme in ("dark", "light"):
+        (ASSETS_DIR / f"banner-{theme}.svg").write_text(
+            build_banner_svg(data, theme), encoding="utf-8"
+        )
+        (ASSETS_DIR / f"telemetry-{theme}.svg").write_text(
+            build_telemetry_svg(data, theme), encoding="utf-8"
+        )
+
+    if README_PATH.exists():
+        readme = README_PATH.read_text(encoding="utf-8")
+        readme = replace_block(readme, "RECENT_PUBLIC", render_recent_public(data))
+        readme = replace_block(readme, "GUESTBOOK", render_guestbook())
+        readme = replace_block(
+            readme,
+            "UPDATED_AT",
+            f"<sub>Telemetry synced `{data['generated_at']}` · Built in-repo via GitHub Actions (no external card proxies)</sub>",
+        )
+        README_PATH.write_text(readme, encoding="utf-8")
+
+    print("Generated SVGs and updated README markers successfully.")
+
+
+if __name__ == "__main__":
+    main()
