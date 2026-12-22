@@ -186,10 +186,8 @@ def fetch_telemetry() -> dict:
     restricted = user["contributionsCollection"]["restrictedContributionsCount"]
     public_contribs = max(0, total_contribs - restricted)
 
-    # Note: default Actions GITHUB_TOKEN cannot read private repos or restricted counts.
-    # If restricted == 0 and total_contribs is significantly lower than cached, preserve
-    # aggregate counts if token lacks private scope, or update cleanly when PROFILE_TOKEN is set.
-    has_private_scope = any(r["isPrivate"] for r in repos) or restricted > 0
+    has_private_repo_scope = any(r["isPrivate"] for r in repos)
+    has_private_contrib_scope = restricted > 0
 
     weeks = cal["weeks"]
     days = [d for w in weeks for d in w["contributionDays"]]
@@ -253,27 +251,31 @@ def fetch_telemetry() -> dict:
         "active_repo_count": len(active_repos),
         "active_languages": lang_counter.most_common(),
         "recent_public": recent_public,
-        "has_private_scope": has_private_scope,
+        "has_private_repo_scope": has_private_repo_scope,
+        "has_private_contrib_scope": has_private_contrib_scope,
     }
 
-    if not has_private_scope and CACHE_PATH.exists():
-        cached = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-        # Keep private aggregate figures from last full-scope run while refreshing public fields
+    cached = json.loads(CACHE_PATH.read_text(encoding="utf-8")) if CACHE_PATH.exists() else {}
+
+    if not has_private_repo_scope and cached:
+        for k in ("private_repos", "active_repo_count", "active_languages"):
+            if k in cached:
+                data[k] = cached[k]
+        data["total_repos"] = data["public_repos"] + data["private_repos"]
+
+    if not has_private_contrib_scope and cached:
         for k in (
-            "total_repos",
-            "private_repos",
             "total_contributions",
             "private_contributions",
             "active_days",
             "peak_day",
             "weekly_counts",
             "weeks",
-            "active_repo_count",
-            "active_languages",
         ):
             if k in cached:
                 data[k] = cached[k]
-    elif has_private_scope:
+
+    if has_private_repo_scope and has_private_contrib_scope:
         CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
         CACHE_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
 

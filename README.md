@@ -6,7 +6,7 @@
 
 Building backend gateways, full-stack TypeScript products, and systematic research tooling from Indonesia (`UTC+7`). Most recent work sits in private repositories; the systems below are the public slices worth reading.
 
-[`linkedin/ayash13`](https://www.linkedin.com/in/ayash13/) &nbsp;·&nbsp; [`repositories (81 public)`](https://github.com/Ayash13?tab=repositories) &nbsp;·&nbsp; [`$ ping ayash13`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml)
+[`linkedin/ayash13`](https://www.linkedin.com/in/ayash13/) &nbsp;·&nbsp; [`repositories (82 public)`](https://github.com/Ayash13?tab=repositories) &nbsp;·&nbsp; [`$ ping ayash13`](https://github.com/Ayash13/Ayash13/issues/new?template=ping.yml)
 
 ---
 
@@ -165,5 +165,5 @@ ayash13@github:~$ tail -n 6 /var/log/guestbook.log
 ---
 
 <!-- UPDATED_AT:START -->
-<sub>Telemetry synced `2026-12-22 02:32 UTC` · Built in-repo via GitHub Actions (no external card proxies)</sub>
+<sub>Telemetry synced `2026-12-22 02:35 UTC` · Built in-repo via GitHub Actions (no external card proxies)</sub>
 <!-- UPDATED_AT:END -->
