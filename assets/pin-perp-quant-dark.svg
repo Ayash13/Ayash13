@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="434" height="122" viewBox="0 0 434 122" role="img" aria-label="perp-quant">
+  <rect x="0.5" y="0.5" width="433" height="121" rx="12" fill="#0d1117" stroke="#262c36"/>
+  <rect x="0.5" y="18" width="3" height="22" rx="1.5" fill="#3572A5"/>
+
+  <circle cx="22" cy="29" r="4.5" fill="#3572A5"/>
+  <text x="34" y="33.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f0f6fc">perp-quant</text>
+  <text x="412" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11"><tspan fill="#6e7681">↗</tspan></text>
+
+  <text x="22" y="58" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">A systematic, single-operator trend-following system</text>
+  <text x="22" y="75" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">for USDT-margined crypto perpetual futures —...</text>
+
+  <line x1="22" y1="90" x2="412" y2="90" stroke="#262c36" stroke-opacity="0.7"/>
+  <text x="22" y="107" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#6e7681">Python</text>
+  <text x="412" y="107" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#6e7681">2026-12-23</text>
+</svg>

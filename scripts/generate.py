@@ -56,8 +56,17 @@ query($login: String!) {
           description
           url
           stargazerCount
+          forkCount
           pushedAt
-          primaryLanguage { name }
+          primaryLanguage { name color }
+          repositoryTopics(first: 3) {
+            nodes {
+              topic { name }
+            }
+          }
+          readme: object(expression: "HEAD:README.md") {
+            ... on Blob { text }
+          }
         }
       }
     }
@@ -225,18 +234,30 @@ def fetch_telemetry() -> dict:
     priv_count = sum(1 for r in repos if r["isPrivate"])
     total_stars = sum(r["stargazerCount"] for r in repos)
 
-    pinned_repos = [
-        {
-            "name": r["name"],
-            "url": r["url"],
-            "lang": (r.get("primaryLanguage") or {}).get("name") or "Other",
-            "stars": r["stargazerCount"],
-            "pushed": (r.get("pushedAt") or "")[:10],
-            "desc": (r.get("description") or "").strip(),
-        }
-        for r in (user.get("pinnedItems") or {}).get("nodes", [])
-        if r and r.get("name")
-    ]
+    pinned_repos = []
+    for r in (user.get("pinnedItems") or {}).get("nodes", []):
+        if not r or not r.get("name"):
+            continue
+        topics = [
+            n["topic"]["name"]
+            for n in (r.get("repositoryTopics") or {}).get("nodes", [])
+            if n and n.get("topic")
+        ]
+        lang_obj = r.get("primaryLanguage") or {}
+        pinned_repos.append(
+            {
+                "name": r["name"],
+                "url": r["url"],
+                "lang": lang_obj.get("name") or "Other",
+                "lang_color": lang_obj.get("color") or "",
+                "stars": r.get("stargazerCount", 0),
+                "forks": r.get("forkCount", 0),
+                "pushed": (r.get("pushedAt") or "")[:10],
+                "desc": (r.get("description") or "").strip(),
+                "topics": topics,
+                "readme_text": ((r.get("readme") or {}).get("text") or ""),
+            }
+        )
 
     data = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -544,89 +565,160 @@ def replace_block(text: str, tag: str, replacement: str) -> str:
     return pattern.sub(rf"\1\n{replacement}\n\2", text, count=1)
 
 
-PINNED_ORDER = [
-    "kestra-rbac-gateway",
-    "belajar-go",
-    "notebook-lm-gateway",
-    "Antivity",
-    "BISINDO-App-Flet-Side",
-    "Postify",
-]
+def clean_markdown(text: str) -> str:
+    # Strip markdown links, inline code, emphasis, blockquotes, and HTML tags
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"[`*_~]+", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
 
-PINNED_META = {
-    "kestra-rbac-gateway": (
-        "Fail-closed RBAC & scoped tokens for 217/217 Kestra ops",
-        "JavaScript · Node.js · Docker",
-    ),
-    "belajar-go": (
-        "27-module hands-on Go curriculum from pointers to HTTP",
-        "Go · CLI · Stdlib",
-    ),
-    "notebook-lm-gateway": (
-        "Headless Playwright REST gateway & terminal UI",
-        "JavaScript · Playwright · SQLite",
-    ),
-    "Antivity": (
-        "Gamified walking PWA with Gemini AI validation",
-        "TypeScript · Next.js · Firebase",
-    ),
-    "BISINDO-App-Flet-Side": (
-        "Real-time Indonesian Sign Language desktop app",
-        "Python · Flet · ML",
-    ),
-    "Postify": (
-        "Flutter AI photo transformation & scene presets",
-        "Dart · Flutter · Firebase",
-    ),
-}
+
+def extract_readme_summary(readme_text: str) -> str:
+    if not readme_text:
+        return ""
+    in_code = False
+    para: list[str] = []
+    for raw_line in readme_text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        if not line:
+            if para:
+                joined = clean_markdown(" ".join(para))
+                if len(joined) >= 12:
+                    return joined
+                para = []
+            continue
+        if (
+            line.startswith("#")
+            or line.startswith("---")
+            or line.startswith("===")
+            or line.startswith("|")
+            or line.startswith("<")
+            or line.startswith("[![")
+        ):
+            if para:
+                joined = clean_markdown(" ".join(para))
+                if len(joined) >= 12:
+                    return joined
+                para = []
+            continue
+        if line.startswith(">"):
+            line = line.lstrip(">").strip()
+            if not line:
+                continue
+        if line.startswith(("- ", "* ")):
+            if para:
+                joined = clean_markdown(" ".join(para))
+                if len(joined) >= 12:
+                    return joined
+                para = []
+            continue
+        para.append(line)
+    if para:
+        return clean_markdown(" ".join(para))
+    return ""
+
+
+def wrap_two_lines(text: str, width: int = 54) -> tuple[str, str]:
+    words = text.split()
+    if not words:
+        return ("", "")
+    line1: list[str] = []
+    line2: list[str] = []
+    cur = 0
+    on_second = False
+    truncated = False
+    for w in words:
+        need = len(w) + (1 if (line2 if on_second else line1) else 0)
+        if not on_second:
+            if cur + need <= width or not line1:
+                line1.append(w)
+                cur += need
+            else:
+                on_second = True
+                line2.append(w)
+                cur = len(w)
+        else:
+            if cur + need <= width - 3:
+                line2.append(w)
+                cur += need
+            else:
+                truncated = True
+                break
+    if truncated:
+        while len(line2) > 1 and line2[-1].lower().strip(".,—-") in {
+            "a", "an", "the", "or", "and", "of", "to", "in", "for", "with", "via", "—"
+        }:
+            line2.pop()
+    l1 = " ".join(line1)
+    l2 = (" ".join(line2) + ("..." if truncated else "")).strip()
+    if len(l1) > width:
+        l1 = l1[: width - 3].rstrip() + "..."
+    return (l1, l2)
 
 
 def build_pinned_card_svg(repo: dict, theme_name: str) -> str:
     t = THEMES[theme_name]
     name = repo["name"]
     lang = repo["lang"]
-    color = LANG_COLORS.get(lang, LANG_COLORS["Other"])
-    meta_summary, meta_tags = PINNED_META.get(
-        name,
-        (repo["desc"] or "Pinned repository", lang),
-    )
-    summary = meta_summary
-    if len(summary) > 56:
-        summary = summary[:53].rstrip() + "..."
+    # Keep high-contrast JS gold on light mode; otherwise use GitHub's live language color
+    if lang == "JavaScript":
+        color = LANG_COLORS["JavaScript"]
+    else:
+        color = repo.get("lang_color") or LANG_COLORS.get(lang, LANG_COLORS["Other"])
+
+    raw_summary = repo.get("desc") or extract_readme_summary(repo.get("readme_text", "")) or "Public repository"
+    line1, line2 = wrap_two_lines(raw_summary, width=54)
+
+    topics = repo.get("topics") or []
+    parts = [lang]
+    for tp in topics[:2]:
+        candidate = " · ".join(parts + [tp])
+        if len(candidate) <= 36:
+            parts.append(tp)
+    footer_left = " · ".join(parts)
 
     stars = repo.get("stars", 0)
+    forks = repo.get("forks", 0)
     star_color = "#e3b341" if theme_name == "dark" else "#9a6700"
-    right_top = (
-        f'<tspan fill="{star_color}" font-weight="600">★ {stars}</tspan>'
-        f'<tspan fill="{t["dim"]}">  ↗</tspan>'
-        if stars > 0
-        else f'<tspan fill="{t["dim"]}">↗</tspan>'
-    )
+    metrics = []
+    if stars > 0:
+        metrics.append(f'<tspan fill="{star_color}" font-weight="600">★ {stars}</tspan>')
+    if forks > 0:
+        metrics.append(f'<tspan fill="{t["muted"]}">⑂ {forks}</tspan>')
+    metrics.append(f'<tspan fill="{t["dim"]}">↗</tspan>')
+    right_top = "  ".join(metrics)
 
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="434" height="110" viewBox="0 0 434 110" role="img" aria-label="{escape(name)}">
-  <rect x="0.5" y="0.5" width="433" height="109" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
+    desc_svg = f'<text x="22" y="58" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Helvetica, Arial, sans-serif" font-size="12" fill="{t["muted"]}">{escape(line1)}</text>'
+    if line2:
+        desc_svg += f'\n  <text x="22" y="75" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Helvetica, Arial, sans-serif" font-size="12" fill="{t["muted"]}">{escape(line2)}</text>'
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="434" height="122" viewBox="0 0 434 122" role="img" aria-label="{escape(name)}">
+  <rect x="0.5" y="0.5" width="433" height="121" rx="12" fill="{t["bg"]}" stroke="{t["border"]}"/>
   <rect x="0.5" y="18" width="3" height="22" rx="1.5" fill="{color}"/>
 
   <circle cx="22" cy="29" r="4.5" fill="{color}"/>
   <text x="34" y="33.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="{t["text"]}">{escape(name)}</text>
   <text x="412" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">{right_top}</text>
 
-  <text x="22" y="60" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="{t["muted"]}">{escape(summary)}</text>
+  {desc_svg}
 
-  <line x1="22" y1="77" x2="412" y2="77" stroke="{t["border"]}" stroke-opacity="0.7"/>
-  <text x="22" y="95" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(meta_tags)}</text>
-  <text x="412" y="95" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(repo["pushed"])}</text>
+  <line x1="22" y1="90" x2="412" y2="90" stroke="{t["border"]}" stroke-opacity="0.7"/>
+  <text x="22" y="107" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(footer_left)}</text>
+  <text x="412" y="107" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="{t["dim"]}">{escape(repo["pushed"])}</text>
 </svg>
 '''
 
 
-def sort_pinned(repos: list[dict]) -> list[dict]:
-    order_map = {n: i for i, n in enumerate(PINNED_ORDER)}
-    return sorted(repos, key=lambda r: order_map.get(r["name"], 99))
-
-
 def render_pinned_cards(data: dict) -> str:
-    repos = sort_pinned(data.get("pinned_repos", []))
+    # Preserve exact live order from GitHub profile's pinnedItems
+    repos = data.get("pinned_repos", [])
     lines = ['<p align="center">']
     for idx, r in enumerate(repos, start=1):
         slug = re.sub(r"[^a-zA-Z0-9_-]", "-", r["name"]).lower()
@@ -792,7 +884,10 @@ def build_craft_svg(data: dict, theme_name: str) -> str:
 def main() -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     data = fetch_telemetry()
-    pinned = sort_pinned(data.get("pinned_repos", []))
+    pinned = data.get("pinned_repos", [])
+
+    for stale in ASSETS_DIR.glob("pin-*.svg"):
+        stale.unlink()
 
     for theme in ("dark", "light"):
         (ASSETS_DIR / f"banner-{theme}.svg").write_text(
