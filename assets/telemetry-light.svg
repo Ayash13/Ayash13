@@ -22,8 +22,8 @@
   <g transform="translate(476, 156)">
     <rect x="0" y="0" width="182" height="42" rx="7" fill="#f6f8fa" stroke="#d0d7de"/>
     <text x="12" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#6e7781">CONTRIBUTIONS (12M)</text>
-    <text x="12" y="33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1f2328">1,314</text>
-    <text x="170" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#59636e">79p / 1,235pr</text>
+    <text x="12" y="33" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1f2328">1,315</text>
+    <text x="170" y="33" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#59636e">79p / 1,236pr</text>
 
     <rect x="194" y="0" width="182" height="42" rx="7" fill="#f6f8fa" stroke="#d0d7de"/>
     <text x="206" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#6e7781">OWNED REPOSITORIES</text>
@@ -32,7 +32,7 @@
 
     <rect x="0" y="50" width="182" height="42" rx="7" fill="#f6f8fa" stroke="#d0d7de"/>
     <text x="12" y="66" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#6e7781">ACTIVE CADENCE</text>
-    <text x="12" y="83" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1f2328">202 days</text>
+    <text x="12" y="83" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1f2328">203 days</text>
     <text x="170" y="83" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#1a7f37">55% of yr</text>
 
     <rect x="194" y="50" width="182" height="42" rx="7" fill="#f6f8fa" stroke="#d0d7de"/>
